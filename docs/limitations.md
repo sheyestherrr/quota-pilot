@@ -13,7 +13,7 @@ Known limits of kpatdev-quota-router 1.1.1, grouped by cause. Each item says wha
   - After a 5xx, CPA applies its own cooldown (about 60 s, shorter with `Retry-After`) on top of the plugin's circuit breaker.
   - A bound account in CPA cooldown simply isn't offered. The plugin fails over for that request and keeps the binding.
 - **Usage records arrive asynchronously**, one per upstream attempt, after the response. Health changes (429, 401, 5xx) take effect from the next pick, not the attempt in flight. CPA's own retry covers the attempt in flight.
-- **Same-account retries depend on CPA's `request-retry`**, which plugins cannot read. If it is lower than `network_retries`, up to two requests fail on a network error before the plugin stops retrying. The settings page shows a warning. CPA v7 has no way for a scheduler to reject a pick, so the plugin stops retrying there after two attempts.
+- **Same-account retries depend on CPA's `request-retry`**, which plugins cannot read. If it is lower than `network_retries`, up to two requests fail on a network error before the plugin stops retrying. The settings page shows a warning.
   - An HTTP proxy that refuses a connection with an error status (such as 502) is not retried: CPA does not treat it as a network error. SOCKS5 proxies are not affected.
   - An attempt that takes longer than 10 s to fail is not retried, and neither is a response that has already started.
 - **Native plugins run in CPA's process** with access to its credentials and traffic. Expected errors and panics in `pick` fall back to CPA routing. A crash in native code can still take CPA down.
@@ -41,6 +41,23 @@ Known limits of kpatdev-quota-router 1.1.1, grouped by cause. Each item says wha
 - **Reset-first concentrates load.** By design, every new session goes to the soonest-resetting account until it runs low. Use `balanced` to spread five-hour usage, or `quota_pressure` to pace by remaining quota per hour.
 - **Bindings expire after `affinity_ttl` of inactivity** (default 3 h). A session resumed after that is routed as new, possibly to a different account. Its prompt cache would have expired anyway for most providers.
 
+## ID mapping
+
+These apply only when `id_mapping` is on. It is off by default.
+
+- **Start new conversations after a change.** Turning the mapping on or off, changing `id_mapping_per_account`, replacing the key, or renaming an auth file changes the IDs in running conversations. Models that check earlier messages may answer those with a 400.
+- **Moving to another account changes the IDs that account sees** (`id_mapping_per_account: true`). Two consequences:
+  - Models with preserved thinking (such as Opus 5.5 and Fable 5.1) may reject the conversation after the move. This has not been checked with real accounts.
+  - CPA remembers which account produced each advisor result by its tool ID. After a move it no longer recognizes them and sends results to an account that cannot decrypt them. Conversations that never used the advisor tool are unaffected. Set `id_mapping_per_account: false` to avoid both.
+- **The key cannot be recovered.** Without `idmap.key`, running conversations cannot be restored; start new ones. Back the file up with the state directory. The plugin never replaces an existing file, even a damaged one: it refuses Claude requests and the dashboard shows the reason.
+- **Several CPA instances need the same key** and the same auth file names if a conversation can reach more than one of them. Copy `idmap.key` into each state directory.
+- **Only Claude conversations are mapped**, and only when the client itself uses the Anthropic Messages format. Codex and translated formats pass unchanged.
+- **IDs outside the protocol fields stay as they are:** in message text, tool input, and tool results (Claude Code writes tool IDs into some notifications), file and batch IDs, `request_id`, and response headers.
+- **Error responses are not mapped.** CPA does not pass 4xx and 5xx responses to plugins. An ID quoted in an error message is the upstream's.
+- **The accounts can still be linked by other means.** The conversation text is the same after a move, and CPA keeps the session ID of native Claude Code clients. Device and account IDs are handled by CPA, not by this plugin.
+- **Message threads** (`thread.previous_message_id`): CPA looks up the thread's account with the client's ID and does not find it. The plugin's session binding then chooses the account, which is the same one as long as the session is bound. After a move, or without session headers, the upstream reports that the thread does not exist and the client has to send the whole conversation.
+- **IDs with fewer than 8 characters after the prefix** or with unusual characters are not mapped.
+
 ## Deployment
 
 - **One CPA instance per state directory.** The state file is protected by an advisory lock. A second instance pointed at the same directory runs without persistence and the dashboard shows a warning. Bindings are not shared across instances, so a load balancer in front of several proxies must itself be sticky by session.
@@ -58,4 +75,5 @@ Known limits of kpatdev-quota-router 1.1.1, grouped by cause. Each item says wha
 ## Testing
 
 - All automated tests use synthetic accounts and local TLS fixtures. The provider response and header formats come from the original plugin's parsers and CPA's own handling of these providers. They have not been verified against live endpoints in this work.
+- ID mapping was tested with a synthetic upstream that checks that it gets its own IDs back. Whether real models accept mapped conversations has not been verified.
 - Real Claude Code and Codex CLI binaries were not run against the proxy. Their session headers are taken from CPA's extractor.

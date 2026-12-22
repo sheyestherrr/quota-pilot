@@ -25,4 +25,5 @@ plugins:
       affinity_ttl: 3h
       affinity_inherit_parent: true
       rebind_policy: conservative
+      id_mapping: false        # true: clients and Claude see different tool, message, and container IDs
       # state_dir: plugins/kpatdev-quota-router-data

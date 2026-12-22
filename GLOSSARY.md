@@ -30,6 +30,8 @@
 
 **Policy** — the ranking for new sessions: reset-first, quota-pressure, balanced, manual-priority. The config key is `strategy` (kept for compatibility); `rebind_policy` is unrelated and governs when a session moves.
 
+**ID mapping** — giving the client and the upstream different tool, message, and container IDs in a Claude conversation. IDs are encrypted on the way upstream and decrypted (*restored*) on the way back. In code: `idmap`; the setting is `id_mapping`. Unrelated to account aliases and session keys.
+
 **Decision** — the record of one pick: outcome, chosen account, ranked and skipped candidates with reasons.
 
 **Shadow mode** — decisions are recorded but CPA chooses; used to compare proposed and actual routing.

@@ -6,8 +6,15 @@
 
 - **Requires CPA v8.1.30 or later.** The plugin now uses plugin ABI v2 and schema 16 and no longer loads in CPA v7 or v8.1.29 and older. Update CPA before the plugin. The 16 MB limit per plugin call is gone.
 
+### Added
+
+- **ID mapping for Claude conversations** (`id_mapping`, off by default). The client and the upstream see different tool, message, and container IDs with the same prefix and length. The upstream gets its own IDs back in the next turn. No database is needed; the key is `idmap.key` in the state directory.
+- `id_mapping_per_account` (default on): each account sees its own IDs for the same conversation.
+- The dashboard shows an error while the ID mapping key cannot be used. Claude requests are refused until then.
+
 ### Tests
 
+- The host smoke test checks ID mapping across turns, streaming, and a CPA restart.
 - `make native-test` loads the library through the SDK's ABI v2 client (`tests/native`, Go) instead of Python `ctypes`.
 
 ## 1.1.1 (2026-12-16)

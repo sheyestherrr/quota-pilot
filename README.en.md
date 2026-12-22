@@ -7,6 +7,7 @@ A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) scheduler pl
 - **Quota-aware:** it reads each account's five-hour, weekly, monthly, and per-model (Sonnet/Opus/…) windows. New sessions go to the account whose weekly quota resets soonest, or to another policy you choose.
 - **Session-aware:** requests from the same Claude Code or Codex session (and its subagents) stay on the same account, so prompt caches stay warm and a quota change never moves an active conversation.
 - **Failure-aware:** handles 401/403, 429, 5xx, and removed or disabled credentials. Network errors are retried on the same account first. Temporary failures fail over for one request; only confirmed, lasting failures move a session.
+- **ID mapping (optional):** clients and Claude see different tool, message, and container IDs with the same prefix and length, restored automatically in the next turn. Off by default.
 - **No core fork:** a native CPA plugin (ABI v2, schema 16), loaded by stock CPA v8.1.30 and later.
 
 - **Author:** kpatdev (fork of Shreyash/[webdevcaptain](https://github.com/webdevcaptain)'s quota-reset-router)
@@ -127,7 +128,7 @@ cp deploy/config.example.yaml config.yaml    # set api-keys and the management s
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-Plugin state (session bindings, quota cache, usage history) is written to `plugins/kpatdev-quota-router-data/`, inside the `plugins` volume the compose file already mounts. Bindings survive `docker restart`, `docker compose down`/`up`, and image upgrades. `tests/docker_persistence.py` checks this against the official image. To keep state elsewhere, set `state_dir` and mount that path. Two CPA containers must not share one state directory: the second runs without persistence and the dashboard says so.
+Plugin state (session bindings, quota cache, usage history, ID mapping key) is written to `plugins/kpatdev-quota-router-data/`, inside the `plugins` volume the compose file already mounts. Bindings survive `docker restart`, `docker compose down`/`up`, and image upgrades. `tests/docker_persistence.py` checks this against the official image. To keep state elsewhere, set `state_dir` and mount that path. Two CPA containers must not share one state directory: the second runs without persistence and the dashboard says so.
 
 ## Dashboard
 
@@ -194,6 +195,8 @@ All keys go under `plugins.configs.kpatdev-quota-router`. `enabled` and `priorit
 | `passive_skip_max` | `30m` | 1m–24h | poll anyway once the last successful poll is this old |
 | `max_age` | `10m` | `poll_interval`–1h | quota older than this is stale and not used for new sessions |
 | `request_timeout` | `10s` | 1s–30s | timeout per quota request |
+| `id_mapping` | `false` | bool | map the IDs of Claude conversations; see below |
+| `id_mapping_per_account` | `true` | bool | each account sees its own IDs for the same conversation; only with `id_mapping` |
 | `state_dir` | `plugins/kpatdev-quota-router-data` | path | persistent state directory |
 | `activity_retention` | `1000` | 100–20000 | routing decisions kept for the Activity page |
 | `history_retention` | `168h` | 1h–720h | usage and quota history kept for charts and burn rates |
@@ -213,6 +216,19 @@ request-retry: 3
 - An attempt that takes longer than 10 s to fail, such as a connection timeout, is not retried.
 - An HTTP proxy that refuses a connection with an error status, such as 502, is not retried, because CPA does not treat it as a network error. SOCKS5 proxies are not affected.
 - All attempts of one request count as one failure. After 3 failures within 5 minutes the account is paused for 1 minute, longer if it happens again, up to 10 minutes.
+
+`id_mapping` gives the client and the upstream different tool, message, and container IDs:
+
+| Step | Client | Upstream |
+|---|---|---|
+| The upstream returns a tool call | receives `toolu_01roLg1HNrPF1Q6BghqKWqry` | sends `toolu_01D7FLrfh4GYq7yT1ULFeyMV` |
+| The client returns it in the next turn | sends `toolu_01roLg1HNrPF1Q6BghqKWqry` | receives `toolu_01D7FLrfh4GYq7yT1ULFeyMV` |
+
+- Everything except these IDs stays unchanged. Codex is not affected.
+- Start new conversations after changing `id_mapping` or `id_mapping_per_account`. Running ones may fail with a 400.
+- The mapping uses the key file `idmap.key` in the state directory, created when the mapping is first turned on. Back it up: without it, running conversations cannot continue.
+- While the key file cannot be used, the plugin refuses Claude requests and the dashboard shows the reason.
+- After a session moves to another account, that account sees other IDs in the earlier messages. If sessions fail because of this, set `id_mapping_per_account` to `false`.
 
 Change settings without a restart from the dashboard, or with CPA's API:
 
@@ -257,6 +273,7 @@ This fork is a drop-in replacement with a new plugin ID, `kpatdev-quota-router`,
 
 - **No secrets leave the plugin.** OAuth tokens, refresh tokens, authorization headers, API keys, credential files, request bodies, and prompt text never appear in dashboard responses, logs, exports, or the state file. The plugin test suite checks every management route and the state file for synthetic secrets.
 - **Identifiers are minimized.** Session IDs are stored only as truncated SHA-256 hashes of (client key scope, session ID). Account IDs are credential file names and often contain an email address. The dashboard displays them shortened (`claude-w•••@•••.example.json`) unless you set an `account_alias`. Exports replace them with opaque handles. Management API responses include full IDs, because actions such as refresh need them.
+- **ID mapping key.** `idmap.key` is kept only in the state directory with mode `0600`. It never appears in the dashboard, logs, or exports. Whoever has the file can restore mapped IDs.
 - **Management key.** The dashboard reads the key that CPA's management page keeps in the browser's `localStorage` when "Remember password" is selected, and uses it only for the management API of the same CPA. It does not store the key itself or put it in URLs. CPA obfuscates the stored key but does not encrypt it, so do not select "Remember password" on a shared device.
 - **Static assets carry no data** and are served with a strict CSP (`default-src 'self'`, no inline scripts, no third-party origins, no analytics).
 - **Quota polling** uses account proxies, then environment proxies, then direct, and never follows redirects. Credentials with `base_url` are not polled. See the configuration reference for the global proxy limitation.
@@ -268,7 +285,7 @@ The plugin runs inside the CPA process, like every native plugin, with access to
 
 | CPA | Platform | Tested |
 |---|---|---|
-| v8.1.36 | linux/amd64 | full host scenario with the official release binary: Claude + Codex routing, affinity, subagents, network error retries, 429/503/401 handling, restart persistence, streaming, settings reload, dashboard, auth, disable |
+| v8.1.36 | linux/amd64 | full host scenario with the official release binary: Claude + Codex routing, affinity, subagents, network error retries, 429/503/401 handling, ID mapping, restart persistence, streaming, settings reload, dashboard, auth, disable |
 | v8.1.36 | official Docker image (linux/amd64) | bindings survive `docker restart` and container recreation |
 | v8.1.36 | darwin/arm64, darwin/amd64, windows/amd64 | load test in CI (plugin loads, registers, serves routes) |
 
@@ -283,6 +300,7 @@ The short list:
 - CPA Home dispatch bypasses plugin schedulers.
 - Bindings are per CPA instance.
 - The quota endpoints are not public APIs.
+- ID mapping has not been verified with real accounts. It does not cover IDs in message text, error messages, or response headers.
 
 [docs/limitations.md](docs/limitations.md) has the full report.
 

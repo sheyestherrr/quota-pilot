@@ -1,6 +1,6 @@
 # Compatibility matrix
 
-What has actually been run against the plugin, and how. The linux/amd64 rows were run on 2026-12-23 with version 1.1.1 plus same-account retries (ADR 0006) and ABI v2 (ADR 0007). "Pass" means the named test passed end to end. Everything else is marked as not run, with a reason.
+What has actually been run against the plugin, and how. The linux/amd64 rows were run on 2026-12-23 with version 1.1.1 plus same-account retries (ADR 0006), ABI v2 (ADR 0007), and ID mapping (ADR 0008). "Pass" means the named test passed end to end. Everything else is marked as not run, with a reason.
 
 All integration tests use synthetic credentials and local TLS fixtures that stand in for `api.anthropic.com` and `chatgpt.com`. Networking is disabled where the platform allows. No test contacts a real provider or spends real quota.
 
@@ -25,6 +25,7 @@ The plugin needs CPA v8.1.30 or later, the first release with plugin ABI v2 and 
 - A connection closed without a response is retried on the same account.
 - A 503 fails over for one request and keeps the binding; the account is used again after recovery.
 - A Claude Code subagent inherits its parent session's account.
+- ID mapping is off by default. When it is on, the client receives other tool IDs, and the upstream gets its own IDs back in the next turn, also after a CPA restart and for streaming requests.
 - Bindings survive a CPA restart.
 - Streaming requests work.
 - Settings are changed through CPA's `PATCH …/config` and the plugin reloads them.
@@ -56,8 +57,8 @@ The dashboard bundle (`web/` → `internal/mgmt/dist`) builds reproducibly: rebu
 
 | Suite | Result |
 |---|---|
-| `go test -race ./...` | Pass. Covers session extraction parity with CPA's `ExtractSessionInfo`, quota parsers and assessment, router policies, affinity, failover and rebind, persistence (atomic writes, corruption quarantine, lock), telemetry, management routes, a no-secrets check across every route and the state file, and concurrency. |
-| `cd web && pnpm test` (Vitest) | Pass: 30 tests (formatting, durations, reasons, quota meter) |
+| `go test -race ./...` | Pass. Covers session extraction parity with CPA's `ExtractSessionInfo`, quota parsers and assessment, router policies, affinity, failover and rebind, persistence (atomic writes, corruption quarantine, lock), telemetry, ID mapping (NIST samples, restoring, malformed bodies, failures), management routes, a no-secrets check across every route and the state file, and concurrency. |
+| `cd web && pnpm test` (Vitest) | Pass: 64 tests (formatting, durations, reasons, quota meter, retries, sign-in, translations) |
 
 ## Clients
 
@@ -76,7 +77,7 @@ Real Claude Code and Codex CLI binaries were not run against the proxy in this w
 | Browser | Viewports | Themes | Result |
 |---|---|---|---|
 | Chromium (Playwright 1.64) | 1440×960, 390×844 (mobile emulation) | dark, light | all six pages render with no console errors (`web/scripts/screenshots.mjs`) |
-| Chromium (Playwright 1.64) + axe-core | 1440×960, 390×844 | dark, light | no WCAG 2.1 A/AA violations on the login screen or any page (`pnpm a11y`) |
+| Chromium (Playwright 1.64) + axe-core | 1440×960, 390×844 | dark, light | no WCAG 2.1 A/AA violations on any page (`pnpm a11y`) |
 
 All rows and controls are reachable by keyboard and show a visible focus ring. Scrollable tables are focusable regions. Screen-reader labels are set for icon-only controls.
 

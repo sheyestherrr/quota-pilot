@@ -27,11 +27,15 @@ Capabilities used (declared in `plugin.register`):
 - `scheduler` + `scheduler_across_priorities` — `scheduler.pick`.
 - `usage_plugin` — `usage.handle`, one record per upstream attempt.
 - `management_api` — authenticated JSON routes plus unauthenticated static resources.
+- Only while `id_mapping` is on: `request_interceptor`, `response_interceptor`,
+  `response_stream_interceptor`, and `request_lifecycle_plugin`, with the options that
+  leave out request bodies the plugin does not need. CPA registers a plugin again after
+  each settings change, so the switch takes effect without a restart, and the plugin
+  costs nothing per request while it is off.
 
 Host callbacks used: `host.auth.list`, `host.auth.get`.
 
-Not used: request interceptors (they would serialize every request body across
-the ABI), `quota.*` provider (management-only display), `host.affinity.lookup`
+Not used: `quota.*` provider (management-only display), `host.affinity.lookup`
 (returns `unsupported` whenever any plugin scheduler is active —
 `sdk/cliproxy/auth/conductor_selection.go` `LookupSessionAffinity`).
 
@@ -171,6 +175,49 @@ exponential error backoff and jitter, clock-aligned regular polls, probes 30
 seconds before and after each reset, bounded passive skip, and a
 rate-limited manual refresh.
 
+## ID mapping
+
+Off by default (`id_mapping`). When on, the client and the upstream see different tool,
+message, and container IDs in Claude conversations (ADR 0008). It is independent of
+`mode`: requests are mapped in shadow mode too. The code is in `internal/idmap`
+(algorithm, key file, locating IDs) and `internal/plugin/mapping.go` (CPA's hooks).
+
+```
+client → CPA → scheduler.pick → plugin: encrypt IDs → CPA executor → upstream
+client ← CPA ←───────────────── plugin: decrypt IDs ← CPA executor ← upstream
+```
+
+| Hook | What is mapped |
+|---|---|
+| `request.intercept_after` | in `messages[].content[]`: `id` of blocks whose type ends in `tool_use`, `tool_use_id`, `caller.tool_id`; `thread.previous_message_id`; `diagnostics.previous_message_id`; `container` |
+| `response.intercept_after` | the message `id`, `container.id`, and the same fields in `content[]` |
+| `response.intercept_stream_chunk` | the same fields in `message_start`, `content_block_start`, and `message_delta` events |
+
+- **One direction each way.** Requests are always encrypted, responses always decrypted.
+  The plugin never has to know whether it has seen an ID before.
+- **The request hook runs after CPA chose the account and before its executor.** Every
+  attempt starts from the client's request, so a retry or failover never maps an ID
+  twice. The account's auth ID is part of the encryption (`id_mapping_per_account`), so
+  accounts see different IDs for the same conversation.
+- **Only the bytes of the IDs change.** The scanner walks the JSON structure and returns
+  byte-range edits (`BodyEdits`); it does not enter text, tool input, or tool
+  definitions. A body it cannot parse is passed on, and CPA reports the error.
+- **A response uses the key and account of its request**, recorded by CPA's request ID
+  until `request.complete`, or for an hour without activity. Changing the settings does
+  not affect how a running request is restored, except that CPA stops calling the hooks
+  once `id_mapping` is off.
+- **Failures end the request.** CPA ignores interceptor errors and would send the
+  client's IDs. If the key cannot be used, or the account or request ID is missing, the
+  plugin terminates the request with a 500. The dashboard shows why a key cannot be used;
+  the file is read again on the next request, so repairing it is enough.
+- **Only requests whose client and upstream both use the Anthropic Messages format** are
+  mapped. Codex and translated formats pass unchanged.
+
+Measured with CPA v8.1.36 on linux/amd64: a 25 MB request with 2,000 IDs takes about
+0.05 s longer than without mapping (1.0 s in total), and CPA's peak memory grows by about
+16 MB. Up to 1,000 IDs take about 20 ms the first time; later turns read them from an
+in-memory cache in well under a millisecond.
+
 ## Persistence
 
 State lives in `state_dir` (default `plugins/kpatdev-quota-router-data`, which the
@@ -180,6 +227,8 @@ stock compose file already mounts as a volume):
   generation. Written atomically (temp file, fsync, rename, fsync dir), debounced
   to at most once per second and on shutdown. Corrupt files are moved aside and
   the plugin starts empty.
+- `idmap.key`: the key of the ID mapping, 64 hexadecimal characters, mode 0600. Created
+  when `id_mapping` is first turned on and never replaced.
 - `state.lock`: advisory `flock`. A second process sharing the directory runs
   without persistence and reports it on the dashboard.
 

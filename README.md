@@ -7,6 +7,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 - **额度感知：** 读取每个账号的 5-hour、Weekly、Monthly 额度窗口，以及按模型（Sonnet、Opus 等）划分的额度窗口。新会话默认分配给 Weekly 额度最早重置的账号，也可以改用其他策略。
 - **会话感知：** 同一 Claude Code 或 Codex 会话（包括其子代理）的请求使用同一账号，以保持提示词缓存有效。额度变化不会使进行中的会话切换账号。
 - **故障感知：** 处理 401/403、429、5xx，以及已移除或已停用的凭据。发生网络错误时先在原账号重试；临时故障只对当前请求进行故障转移；只有确认的持续性故障才会使会话更换账号。
+- **ID 映射（可选）：** 客户端与 Claude 使用不同的工具 ID、消息 ID 和容器 ID，前缀和长度保持不变，下一轮请求中自动还原。默认关闭。
 - **无需修改 CPA：** 以 CPA 原生插件形式运行（ABI v2、schema 16），可由官方 CPA v8.1.30 及更高版本直接加载。
 
 - **作者：** kpatdev（派生自 Shreyash/[webdevcaptain](https://github.com/webdevcaptain) 的 quota-reset-router）
@@ -120,7 +121,7 @@ cp deploy/config.example.yaml config.yaml    # 设置 api-keys 和管理密钥
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-插件状态（会话绑定、额度缓存、用量历史）写入 `plugins/kpatdev-quota-router-data/`，该目录位于 compose 文件已挂载的 `plugins` 卷中。执行 `docker restart`、`docker compose down`/`up` 或升级镜像后，绑定仍然保留。`tests/docker_persistence.py` 使用官方镜像验证这一行为。如需更换状态目录，设置 `state_dir` 并挂载对应路径。两个 CPA 容器不能共用同一状态目录，否则第二个容器不会持久化状态，管理面板会显示相应提示。
+插件状态（会话绑定、额度缓存、用量历史、ID 映射密钥）写入 `plugins/kpatdev-quota-router-data/`，该目录位于 compose 文件已挂载的 `plugins` 卷中。执行 `docker restart`、`docker compose down`/`up` 或升级镜像后，绑定仍然保留。`tests/docker_persistence.py` 使用官方镜像验证这一行为。如需更换状态目录，设置 `state_dir` 并挂载对应路径。两个 CPA 容器不能共用同一状态目录，否则第二个容器不会持久化状态，管理面板会显示相应提示。
 
 ## 管理面板
 
@@ -187,6 +188,8 @@ docker compose -f deploy/docker-compose.yml up -d
 | `passive_skip_max` | `30m` | 1m–24h | 距上次成功轮询超过该时长时，不再跳过轮询 |
 | `max_age` | `10m` | `poll_interval`–1h | 超过该时长的额度数据视为过期，不用于新会话 |
 | `request_timeout` | `10s` | 1s–30s | 单次额度请求的超时时间 |
+| `id_mapping` | `false` | 布尔值 | 启用 Claude 会话的 ID 映射，见下文 |
+| `id_mapping_per_account` | `true` | 布尔值 | 同一会话在不同账号上使用不同的 ID；仅用于 `id_mapping` |
 | `state_dir` | `plugins/kpatdev-quota-router-data` | 路径 | 持久化状态目录 |
 | `activity_retention` | `1000` | 100–20000 | “路由记录”页保留的决策数量 |
 | `history_retention` | `168h` | 1h–720h | 用于图表和消耗速度估算的用量与额度历史的保留时长 |
@@ -206,6 +209,19 @@ request-retry: 3
 - 单次尝试超过 10 秒才失败（例如连接超时）时不重试。
 - HTTP 代理以错误状态码拒绝连接（例如 502）时不重试，因为 CPA 不将其视为网络错误。SOCKS5 代理不受影响。
 - 同一请求的多次尝试只计为一次失败。账号在 5 分钟内累计 3 次失败后暂停使用 1 分钟，反复出现时逐次延长，最长 10 分钟。
+
+`id_mapping` 使客户端与上游使用不同的工具 ID、消息 ID 和容器 ID：
+
+| 步骤 | 客户端 | 上游 |
+|---|---|---|
+| 上游返回工具调用 | 收到 `toolu_01roLg1HNrPF1Q6BghqKWqry` | 发出 `toolu_01D7FLrfh4GYq7yT1ULFeyMV` |
+| 客户端在下一轮带回 | 发出 `toolu_01roLg1HNrPF1Q6BghqKWqry` | 收到 `toolu_01D7FLrfh4GYq7yT1ULFeyMV` |
+
+- 除上述 ID 外，请求和响应的内容不变。Codex 不受影响。
+- 更改 `id_mapping` 或 `id_mapping_per_account` 后，请新建会话。进行中的会话可能返回 400。
+- 映射使用状态目录中的密钥文件 `idmap.key`，首次启用时自动生成。请备份该文件：丢失后，进行中的会话无法继续使用。
+- 密钥文件无法使用时，插件拒绝 Claude 请求，管理面板显示原因。
+- 会话切换账号后，新账号看到不同的历史 ID。如果会话因此出错，将 `id_mapping_per_account` 设为 `false`。
 
 更改设置无需重启。可以在管理面板中修改，也可以调用 CPA 的 API：
 
@@ -250,6 +266,7 @@ CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁�
 
 - **机密信息不会离开插件。** OAuth 令牌、刷新令牌、授权请求头、API 密钥、凭据文件、请求正文和提示词文本不会出现在管理面板响应、日志、导出内容或状态文件中。插件测试套件使用模拟机密检查所有管理路由和状态文件。
 - **标识符最小化。** 会话 ID 仅以（客户端密钥作用域、会话 ID）的 SHA-256 截断哈希形式存储。账号 ID 是凭据文件名，通常包含邮箱地址。管理面板以缩略形式显示账号 ID（`claude-w•••@•••.example.json`），设置 `account_alias` 后显示别名。导出内容使用不透明标识代替账号 ID。管理 API 的响应包含完整 ID，因为刷新等操作需要使用。
+- **ID 映射密钥。** `idmap.key` 仅保存在状态目录中，文件权限为 `0600`，不会出现在管理面板、日志或导出内容中。持有该文件即可还原映射后的 ID。
 - **管理密钥。** 管理面板读取 CPA 管理页面在“记住密码”后保存于浏览器 `localStorage` 的密钥，仅用于访问同一 CPA 的管理 API。面板自身不另外保存密钥，也不将其写入 URL。CPA 对该密钥只做混淆，不加密，请勿在公用设备上勾选“记住密码”。
 - **静态资源不含数据**，并使用严格的 CSP（`default-src 'self'`，无内联脚本、无第三方来源、无统计分析）。
 - **额度轮询**依次使用账号代理、环境变量代理和直连，不跟随重定向。设置了 `base_url` 的凭据不参与轮询。全局代理的限制见[配置](#配置)。
@@ -261,7 +278,7 @@ CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁�
 
 | CPA | 平台 | 测试内容 |
 |---|---|---|
-| v8.1.36 | linux/amd64 | 使用官方发布的二进制文件运行完整的主机场景：Claude 和 Codex 路由、会话亲和、子代理、网络错误重试、429/503/401 处理、重启后的持久化、流式传输、设置重新加载、管理面板、身份验证、停用 |
+| v8.1.36 | linux/amd64 | 使用官方发布的二进制文件运行完整的主机场景：Claude 和 Codex 路由、会话亲和、子代理、网络错误重试、429/503/401 处理、ID 映射、重启后的持久化、流式传输、设置重新加载、管理面板、身份验证、停用 |
 | v8.1.36 | 官方 Docker 镜像（linux/amd64） | 执行 `docker restart` 和重建容器后，绑定仍然保留 |
 | v8.1.36 | darwin/arm64、darwin/amd64、windows/amd64 | CI 中的加载测试（插件可加载、注册并提供路由） |
 
@@ -276,6 +293,7 @@ CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁�
 - CPA 的 Home 调度会绕过插件调度器。
 - 绑定仅在单个 CPA 实例内有效。
 - 额度接口不是公开 API。
+- ID 映射尚未使用真实账号验证。它不处理正文、错误信息和响应头中的 ID。
 
 完整说明见 [docs/limitations.md](docs/limitations.md)。
 

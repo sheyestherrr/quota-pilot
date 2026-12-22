@@ -218,8 +218,7 @@ the plugin reports the new config generation.
 ## Out of Scope
 
 - Modifying CPA core.
-- Request-body session extraction (would require request interceptors that
-  serialize every body across the ABI).
+- Request-body session extraction (`scheduler.pick` does not receive the body).
 - Consuming quota to probe or force resets; credential writes; token refresh.
 - Multi-instance shared state or external databases.
 - CPA Home dispatch scheduling (host bypasses plugin schedulers).
@@ -230,6 +229,8 @@ the plugin reports the new config generation.
 - Plugin ID is `kpatdev-quota-router` to avoid the upstream registry ID collision.
   Existing config keys, library names, and default state directories must be migrated
   as described in README.md (user-approved 2026-10-13).
+- ID mapping (`id_mapping`) was added after this spec. See ADR 0008 and
+  `docs/architecture.md`.
 - Quota endpoints are undocumented; parsers are tolerant of unknown fields and
   fail closed (unknown) on missing required windows.
 
