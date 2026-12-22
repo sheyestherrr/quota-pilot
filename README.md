@@ -1,0 +1,301 @@
+# kpatdev-quota-router
+
+简体中文 | [English](README.en.md)
+
+kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)（CPA）的调度插件，用于管理 Claude 和 Codex 的 OAuth 账号。它让每个会话固定使用同一账号，并将新会话分配给额度最可能过期浪费的账号。插件内置管理面板。
+
+- **额度感知：** 读取每个账号的五小时、每周、每月和按模型（Sonnet、Opus 等）划分的额度窗口。新会话默认分配给每周额度最早重置的账号，也可以改用其他策略。
+- **会话感知：** 同一 Claude Code 或 Codex 会话（包括其子代理）的请求使用同一账号，以保持提示词缓存有效。额度变化不会使进行中的会话切换账号。
+- **故障感知：** 处理 401/403、429、5xx，以及已移除或已停用的凭据。临时故障只对当前请求进行故障转移；只有确认的持续性故障才会使会话更换账号。
+- **无需修改 CPA：** 以 CPA 原生插件形式运行（ABI 1、schema 6），可由官方 CPA v8 和 v7 直接加载。
+
+- **作者：** kpatdev（派生自 Shreyash/[webdevcaptain](https://github.com/webdevcaptain) 的 quota-reset-router）
+- **许可证：** [MIT](LICENSE)
+
+> 本项目与 Anthropic、OpenAI 和 CLIProxyAPI 均无隶属关系，也未获其认可。通过代理使用订阅凭据前，请先查阅各服务商的条款。
+
+![总览页](docs/screenshots/overview-desktop-dark.png)
+
+## 目录
+
+- [路由机制](#路由机制)
+- [安装](#安装)
+- [Docker](#docker)
+- [管理面板](#管理面板)
+- [配置](#配置)
+- [从 quota-reset-router 迁移](#从-quota-reset-router-迁移)
+- [安全与隐私](#安全与隐私)
+- [兼容性](#兼容性)
+- [限制](#限制)
+- [开发](#开发)
+
+## 路由机制
+
+对于每个 Claude 或 Codex 请求，CPA 会向插件提供可用账号。插件根据内存中的数据作出选择，不发起网络请求：
+
+1. **会话识别。** 插件从请求头中识别会话，优先级与 CPA 一致：`X-Claude-Code-Session-Id`、Codex 的 `Session-Id` 和线程请求头、通用会话请求头。会话 ID 与客户端 API 密钥一起计算哈希，因此不同客户端不会共用会话。单次请求的 ID 会被忽略。
+2. **会话亲和。** 如果会话绑定的账号仍然可用，则选择该账号。Claude Code 子代理没有自己的绑定时，继承父会话的账号。
+3. **故障处理。**
+   - 绑定的账号暂时不可用时，保留绑定，仅对当前请求进行故障转移。这类情况包括：触发速率限制、因 5xx 触发熔断、等待确认额度重置。
+   - 账号额度耗尽、凭据被拒绝（401/403）、账号被移除或停用、账号无法提供所请求的模型时，会话重新绑定到其他账号。具体行为由 `rebind_policy` 控制。
+4. **新会话。** 在额度数据有效的账号中，按策略选择：
+
+   | 策略 | 选择的账号 |
+   |---|---|
+   | `reset_first`（默认） | 每周（或每月）额度最早重置的账号，使额度在过期前得到使用 |
+   | `quota_pressure` | 剩余百分比 ÷ 距重置小时数最高的账号，按额度过期的速度使用额度 |
+   | `balanced` | 与 `reset_first` 相同，但五小时用量超过软上限的账号排在最后 |
+   | `manual_priority` | 先按 `account_priority` 排序，再使用以上策略之一 |
+
+   CPA 自身的凭据 `priority` 层级始终优先。只要还有其他就绪账号，剩余额度低于 `new_session_min_remaining`（默认 5%）的账号就不接收新会话。
+5. **交还 CPA。** 插件没有可信的选择依据时，请求交还 CPA 自身的路由处理。这类情况包括：尚无有效额度数据、候选账号来自多个服务商、WebSocket 已由 CPA 固定账号。插件的选择不会比 CPA 自身的选择更差。
+
+额度数据的来源：
+- 后台轮询。插件向 `api.anthropic.com/api/oauth/usage` 和 `chatgpt.com/backend-api/wham/usage` 发送只读的 `GET` 请求。轮询按 `poll_interval` 定时执行，在每次额度重置后不久执行，也可以手动触发。
+- 正常响应中的速率限制响应头（`passive_quota`）。
+
+插件不会通过推理请求测量额度，也不会刷新或写入凭据。重置时间已过不等于额度已重置，插件只以新数据为准。
+
+完整流程见 [docs/architecture.md](docs/architecture.md)。在 Activity 页的决策详情中，可以查看每个请求选择某个账号的原因，以及跳过其他账号的原因。
+
+## 安装
+
+1. 从[最新版本](https://github.com/sheyestherrr/quota-router/releases/latest)下载适用于当前平台的 `kpatdev-quota-router_<version>_<os>_<arch>.zip`，并使用 `checksums.txt` 校验。如需验证构建来源，执行 `gh attestation verify <zip> --repo sheyestherrr/quota-router`。
+2. 将 `kpatdev-quota-router.so`（Linux）、`.dylib`（macOS）或 `.dll`（Windows）解压到 CPA 的插件目录（`plugins.dir`）。插件必须是普通文件，CPA 不加载符号链接。
+3. 将以下内容合并到 `config.yaml`：
+
+   ```yaml
+   plugins:
+     enabled: true
+     dir: plugins
+     configs:
+       kpatdev-quota-router:
+         enabled: true
+         priority: 10
+         mode: shadow      # 仅记录决策；确认无误后改为 active
+   ```
+
+4. 重启 CPA，打开[管理面板](#管理面板)。在 `shadow` 模式下，Activity 页显示插件*原本会*选择的账号。确认结果符合预期后，在管理面板的 Settings 页或 `config.yaml` 中设置 `mode: active`。
+
+`priority` 决定插件的先后顺序，与账号无关。CPA 只使用优先级最高的调度插件。
+
+## Docker
+
+### 通过自定义商店安装
+
+本仓库发布包含各平台 ZIP 和 `checksums.txt` 的版本后，在 CLIProxyAPI 的插件商店中添加以下自定义商店地址：
+
+```text
+https://raw.githubusercontent.com/sheyestherrr/quota-router/main/registry.json
+```
+
+也可以将以下设置合并到现有 Docker 部署的 `config.yaml`，并保留已有的商店源和插件配置：
+
+```yaml
+plugins:
+  enabled: true
+  dir: /CLIProxyAPI/plugins
+  store-sources:
+    - https://raw.githubusercontent.com/sheyestherrr/quota-router/main/registry.json
+  configs:
+    kpatdev-quota-router:
+      enabled: true
+      priority: 10
+      mode: shadow
+```
+
+`/CLIProxyAPI/plugins` 必须挂载到持久化的主机目录或 Docker 卷。修改部署配置后重启 CPA，再从商店安装 **Quota Router**。安装后打开管理面板，照常使用命令行客户端，并在 Activity 页检查决策。确认无误后，在 Settings 页切换为 `active`。
+
+`registry.json` 推送到 `main` 后，上述地址才会生效。仅有清单无法安装未发布的插件：商店从本仓库最新的 GitHub 正式版本下载二进制文件。
+
+### 手动安装
+
+[`deploy/docker-compose.yml`](deploy/docker-compose.yml) 使用官方 `eceasy/cli-proxy-api` 镜像运行插件：
+
+```sh
+mkdir -p plugins auths
+cp kpatdev-quota-router.so plugins/          # linux_amd64 或 linux_arm64 版本
+cp deploy/config.example.yaml config.yaml    # 设置 api-keys 和管理密钥
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+插件状态（会话绑定、额度缓存、用量历史）写入 `plugins/kpatdev-quota-router-data/`，该目录位于 compose 文件已挂载的 `plugins` 卷中。执行 `docker restart`、`docker compose down`/`up` 或升级镜像后，绑定仍然保留。`tests/docker_persistence.py` 使用官方镜像验证这一行为。如需更换状态目录，设置 `state_dir` 并挂载对应路径。两个 CPA 容器不能共用同一状态目录，否则第二个容器不会持久化状态，管理面板会显示相应提示。
+
+## 管理面板
+
+打开 `http://<cpa-host>:8317/v0/resource/plugins/kpatdev-quota-router/index.html`，输入 CPA 的管理密钥。密钥仅保存在当前标签页的内存中，且只发送给 CPA 的管理 API。重新加载页面后需要再次输入。
+
+| 页面 | 内容 |
+|---|---|
+| Overview（总览） | 各服务商的账号健康状况、**下一个新会话**将使用的账号及原因、活动会话、下次重置时间 |
+| Accounts & Quotas（账号与额度） | 所有额度窗口及重置时间、消耗速度估算（按当前速度的耗尽时间）、单账号刷新、详情侧栏 |
+| Sessions（会话） | 已绑定的会话（哈希 ID）、账号、客户端、子代理层级、最近一次结果；可清除绑定 |
+| Activity（活动） | 路由决策及筛选；决策详情列出排序结果、每个被跳过的账号及原因 |
+| Usage（用量） | 最近 6 小时、24 小时或 7 天内各账号的请求数、失败数、令牌数、缓存读取、亲和命中和账号切换 |
+| Settings（设置） | 所有选项及校验、策略模拟器、导出已脱敏的状态 |
+
+支持浅色和深色主题，适配桌面端和移动端：
+
+| | |
+|---|---|
+| ![账号页](docs/screenshots/accounts-desktop-light.png) | ![活动页](docs/screenshots/activity-desktop-dark.png) |
+| ![用量页](docs/screenshots/usage-desktop-dark.png) | ![设置页](docs/screenshots/settings-desktop-light.png) |
+
+<p>
+<img src="docs/screenshots/overview-mobile-dark.png" width="200" alt="移动端总览页">
+<img src="docs/screenshots/accounts-mobile-light.png" width="200" alt="移动端账号页">
+<img src="docs/screenshots/sessions-mobile-dark.png" width="200" alt="移动端会话页">
+</p>
+
+设置通过 CPA 自身的 `PATCH /v0/management/plugins/kpatdev-quota-router/config` 保存，因此 `config.yaml` 始终是唯一的配置来源。CPA 无需重启即可重新加载插件，会话绑定和额度数据在重新加载后保留。
+
+## 配置
+
+额度轮询依次使用账号的 `proxy_url`（`http`、`https`、`socks5` 或 `socks5h`；CPA 还支持 `direct` 和 `none`）、`http.ProxyFromEnvironment` 和直连。账号代理设置无效时，轮询失败并返回 `invalid_proxy_url`。原生调度器 API 不单独提供 CPA 的全局 `proxy-url`。CPA 的 `host.http.do` 回调会跟随重定向且无法关闭，使用它会失去对 Bearer 令牌的重定向保护，因此轮询不使用该回调。轮询需要代理时，设置账号代理或进程的环境变量代理。设置了 `base_url` 的账号不参与轮询。
+
+所有配置项位于 `plugins.configs.kpatdev-quota-router` 下。其中 `enabled` 和 `priority` 由 CPA 管理。
+
+| 配置项 | 默认值 | 允许的值 | 用途 |
+|---|---|---|---|
+| `mode` | `shadow` | `shadow`、`active` | `shadow` 仅记录决策；`active` 实际执行路由 |
+| `strategy` | `reset_first` | `reset_first`、`quota_pressure`、`balanced`、`manual_priority` | 新会话策略 |
+| `manual_priority_base` | `reset_first` | `reset_first`、`quota_pressure`、`balanced` | `manual_priority` 下优先级相同时使用的策略 |
+| `account_priority` | `{}` | 账号 ID → −1000..1000 | 插件内的账号优先级，数值大者优先；仅用于 `manual_priority` |
+| `account_alias` | `{}` | 账号 ID → 不超过 40 个字符 | 管理面板中的显示名称 |
+| `new_session_min_remaining` | `5` | 0–50 | 剩余额度百分比下限；有其他就绪账号时，低于该值的账号不接收新会话 |
+| `pressure_min_hours` | `0.5` | 0.1–24 | `quota_pressure` 中距重置小时数的下限 |
+| `balanced_five_hour_soft_limit` | `85` | 50–100 | 五小时用量百分比软上限；超过后，`balanced` 将账号排在最后 |
+| `schedule_across_priorities` | `true` | 布尔值 | 允许 CPA 提供较低优先级层级的账号，供插件故障转移 |
+| `affinity_enabled` | `true` | 布尔值 | 使会话固定使用同一账号 |
+| `affinity_ttl` | `3h` | 5m–168h | 绑定在空闲多长时间后过期 |
+| `affinity_scope` | `model` | `model`、`provider` | 按模型绑定，或每个会话的所有模型使用同一账号 |
+| `affinity_inherit_parent` | `true` | 布尔值 | 子代理初始使用父会话的账号 |
+| `affinity_max_sessions` | `20000` | 100–200000 | 绑定数量上限；超出后淘汰最久未使用的绑定 |
+| `rebind_policy` | `conservative` | `conservative`、`eager`、`never` | 会话更换账号的条件，见下文 |
+| `passive_quota` | `true` | 布尔值 | 在两次轮询之间，从响应头获取额度 |
+| `poll_interval` | `5m` | 1m–1h | 额度刷新间隔 |
+| `passive_skip` | `1m` | 0s–1h | 响应头在该时长内更新过账号时，跳过一次定时轮询；`0` 表示禁用 |
+| `passive_skip_max` | `30m` | 1m–24h | 距上次成功轮询超过该时长时，不再跳过轮询 |
+| `max_age` | `10m` | `poll_interval`–1h | 超过该时长的额度数据视为过期，不用于新会话 |
+| `request_timeout` | `10s` | 1s–30s | 单次额度请求的超时时间 |
+| `state_dir` | `plugins/kpatdev-quota-router-data` | 路径 | 持久化状态目录 |
+| `activity_retention` | `1000` | 100–20000 | Activity 页保留的路由决策数量 |
+| `history_retention` | `168h` | 1h–720h | 用于图表和消耗速度估算的用量与额度历史的保留时长 |
+
+`rebind_policy`：
+- `conservative`：仅在确认额度耗尽、凭据被拒绝、账号被移除或停用、账号不再提供该模型时，会话才更换账号。
+- `eager`：除上述情况外，临时故障转移在其他账号上成功后，会话也更换账号。
+- `never`：按请求进行故障转移，但保留绑定，除非账号被移除。
+
+更改设置无需重启。可以在管理面板中修改，也可以调用 CPA 的 API：
+
+```text
+PATCH /v0/management/plugins/kpatdev-quota-router/config
+{"mode": "active", "strategy": "quota_pressure"}
+```
+
+无效的值会按字段拒绝。`POST /v0/management/plugins/kpatdev-quota-router/settings/validate` 只校验更改，不应用更改。
+
+### 管理 API
+
+所有路由位于 `/v0/management/plugins/kpatdev-quota-router/` 下，需要 CPA 的管理密钥（`Authorization: Bearer …` 或 `X-Management-Key`）：
+
+`GET status` · `GET overview` · `GET accounts` · `GET sessions` · `GET activity` · `GET decision?id=` · `GET usage?range=6h|24h|7d` · `GET settings` · `POST settings/validate` · `POST refresh` · `POST simulate` · `POST sessions/clear` · `GET export`
+
+`status` 保留原插件 status 路由的字段。
+
+### 停用
+
+```text
+PATCH /v0/management/plugins/kpatdev-quota-router/enabled
+{"enabled": false}
+```
+
+CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁盘上，再次启用时继续使用。
+
+## 从 quota-reset-router 迁移
+
+本插件可以直接替换 quota-reset-router。插件 ID 改为 `kpatdev-quota-router`，在插件商店中不会与原插件 `quota-reset-router` 冲突。
+
+1. 停止 CPA。
+2. 从插件目录中移除 `quota-reset-router.so`、`.dylib` 或 `.dll`，并添加 `kpatdev-quota-router.*`。不要同时加载两个插件，否则它们会各自调度。
+3. 将配置块 `plugins.configs.quota-reset-router` 重命名为 `plugins.configs.kpatdev-quota-router`。原有配置项（`mode`、`poll_interval`、`max_age`、`request_timeout`）的含义不变，新增配置项均有默认值。
+4. 可选：将 `plugins/quota-reset-router-data` 移动到 `plugins/kpatdev-quota-router-data`，或将 `state_dir` 设置为原目录。原插件不保存会话状态，因此重新开始只会丢失额度缓存，缓存会在一分钟内刷新。
+5. 将调用 `/v0/management/plugins/quota-reset-router/…` 的脚本改为使用新 ID。`status` 保留原有字段。
+6. 启动 CPA。使用默认的 `reset_first` 策略时，不带会话请求头的请求与原插件的路由结果一致，但有一处例外：有其他就绪账号时，剩余额度低于 5% 的账号不再接收新会话。设置 `new_session_min_remaining: 0` 可恢复原行为。
+
+与原插件的全部差异见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 安全与隐私
+
+- **机密信息不会离开插件。** OAuth 令牌、刷新令牌、授权请求头、API 密钥、凭据文件、请求正文和提示词文本不会出现在管理面板响应、日志、导出内容或状态文件中。插件测试套件使用模拟机密检查所有管理路由和状态文件。
+- **标识符最小化。** 会话 ID 仅以（客户端密钥作用域、会话 ID）的 SHA-256 截断哈希形式存储。账号 ID 是凭据文件名，通常包含邮箱地址。管理面板以缩略形式显示账号 ID（`claude-w•••@•••.example.json`），设置 `account_alias` 后显示别名。导出内容使用不透明标识代替账号 ID。管理 API 的响应包含完整 ID，因为刷新等操作需要使用。
+- **管理密钥。** 管理面板仅在内存中保存密钥，不写入 `localStorage`、`sessionStorage`、Cookie 或 URL。收到 401 响应时清除密钥。
+- **静态资源不含数据**，并使用严格的 CSP（`default-src 'self'`，无内联脚本、无第三方来源、无统计分析）。
+- **额度轮询**依次使用账号代理、环境变量代理和直连，不跟随重定向。设置了 `base_url` 的凭据不参与轮询。全局代理的限制见[配置](#配置)。
+- **修改类路由**要求使用 JSON，请求正文上限为 64 KiB。具有破坏性的清除会话操作需要提供明确的确认字符串。
+
+与所有原生插件一样，本插件在 CPA 进程内运行，可以访问 CPA 的凭据和流量。请仅安装可以验证来源的版本。
+
+## 兼容性
+
+| CPA | 平台 | 测试内容 |
+|---|---|---|
+| v8.0.27 | linux/amd64、linux/arm64 | 使用官方发布的二进制文件运行完整的主机场景：Claude 和 Codex 路由、会话亲和、子代理、429/503/401 处理、重启后的持久化、流式传输、设置重新加载、管理面板、身份验证、停用 |
+| v8.0.27 | 官方 Docker 镜像（linux/arm64；amd64 在 CI 中测试） | 执行 `docker restart` 和重建容器后，绑定仍然保留 |
+| v7.3.15 | linux/arm64 | 相同的主机场景，仅测试 Claude（见[限制](#限制)） |
+| v8.0.27 | darwin/arm64、darwin/amd64、windows/amd64 | CI 中的加载测试（插件可加载、注册并提供路由） |
+
+完整的兼容性列表和各项测试方法见 [docs/compatibility.md](docs/compatibility.md)。
+
+运行要求：插件 ABI 1、schema 6；Linux 需要 glibc 2.34 或更高版本；macOS 需要 12 或更高版本。Intel 版 macOS 使用经过修补的 Go 工具链构建（见 [Intel Mac](#intel-mac)）。
+
+## 限制
+
+主要限制：
+- 会话亲和依赖会话请求头。Claude Code 和 Codex 会发送这些请求头；仅在请求正文中提供会话 ID 的客户端，按单个请求路由。
+- CPA 的 Home 调度会绕过插件调度器。
+- 绑定仅在单个 CPA 实例内有效。
+- 额度接口不是公开 API。
+
+完整说明见 [docs/limitations.md](docs/limitations.md)。
+
+## 开发
+
+```sh
+make test         # gofmt、go vet 和启用竞态检测的 Go 测试
+make linux-test   # 在固定版本的 Linux 容器中运行相同的检查
+make web          # 将管理面板构建到 internal/mgmt/dist（需要提交；CI 检查其是否为最新）
+make build        # dist/<target>/kpatdev-quota-router.<so|dylib|dll>
+make native-test  # Linux：通过插件 C ABI 加载动态库
+make host-test    # 使用本地 TLS 测试服务运行官方 CPA 和插件
+make zip          # dist/release/kpatdev-quota-router_<version>_<target>.zip
+make load-test    # 将 ZIP 加载到官方 CPA；TARGET 必须与本机一致
+make demo         # 在 :18318 运行 CPA、插件、模拟账号和模拟流量（密钥：demo-management-key）
+cd web && pnpm test                          # 管理面板单元测试
+cd web && pnpm a11y                          # 基于 make demo 对所有页面进行 axe WCAG 2.1 AA 检查
+python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化测试
+```
+
+- 构建和测试目标支持 `TARGET` 参数：`linux_amd64`（默认）、`linux_arm64`、`darwin_amd64`、`darwin_arm64` 或 `windows_amd64`。Linux 和 Windows 版本在固定版本的 Docker 镜像中构建；macOS 版本需要在 macOS 主机上构建。`CPA_VERSION` 指定主机测试下载的 CPA 版本（默认 8.0.27），下载后会校验其校验和。
+- 如果主机的模型目录不再包含 `gpt-5.5`，使用 `make host-test CPA_VERSION=8.1.25 CPA_TEST_CODEX_MODEL=gpt-6.3-astra` 指定受支持的 Codex 模型。默认值仍为 `gpt-5.5`。
+- 所有集成测试均使用模拟凭据和本地 TLS 测试服务，并禁用网络，不会访问真实的服务商。`make demo` 和管理面板截图（`cd web && node scripts/screenshots.mjs`）使用相同的测试服务。
+- 设计文档：[规格说明](docs/spec/quota-session-scheduler.md)、[架构](docs/architecture.md)、[架构决策记录](docs/adr)、[术语表](GLOSSARY.md)。
+
+### Intel Mac
+
+在 macOS amd64 上，标准 Go 将每个线程的当前 goroutine 保存在固定的线程本地存储槽位 6 中，同一进程内的所有 Go 运行时共用该槽位。CPA 本身是 Go 程序，因此使用标准 Go 构建的插件会使 CPA 在启动时崩溃（`fatal error: addspecial on invalid pointer`）。在 Linux、Windows 和 Apple 芯片上，每个运行时使用独立的槽位。
+
+`darwin_amd64` 动态库使用 Go 1.26.8 和 [`scripts/go-tls-slot.patch`](scripts/go-tls-slot.patch) 构建。该补丁将插件的运行时移至槽位 11，该槽位同样由 Apple 保留，目前未被使用。工具链由通过校验和验证的上游源码构建。如果动态库中仍有 goroutine 访问使用槽位 6，构建会失败。
+
+## 发布
+
+每个版本包含 `checksums.txt`，以及每个目标平台对应的 `kpatdev-quota-router_<version>_<os>_<arch>.zip`。ZIP 中包含插件、`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。
+
+1. 在 `internal/plugin/runtime.go` 中设置 `Version`，并合并到 `main`。
+2. 推送标签 `v<version>`。CI 构建并测试所有目标平台，生成构建来源证明，并创建草稿版本。
+3. 检查草稿版本并发布。
+
+## 第三方声明
+
+发布的二进制文件链接了 CLIProxyAPI 插件 SDK（MIT）、`gopkg.in/yaml.v3`（MIT 和 Apache-2.0）、React（MIT，位于内置管理面板中）和 Go 标准库（BSD-3-Clause；`darwin_amd64` 使用修补版本）。Windows 版本还静态链接了 MinGW-w64 运行时的部分组件。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
