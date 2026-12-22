@@ -377,6 +377,8 @@ func (s *Server) settings(pluginapi.ManagementRequest) pluginapi.ManagementRespo
 		"schema":     config.Schema(),
 		"generation": cfg.Generation(),
 		"patch_path": APIBase + "/config",
+		// Lower than network_retries while CPA does not carry out retries.
+		"network_retry_limit": s.Router.NetworkRetryLimit(),
 	})
 }
 

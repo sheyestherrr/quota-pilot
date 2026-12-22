@@ -1,7 +1,7 @@
 """Run the official CPA release with the plugin against synthetic accounts and local TLS fixtures.
 
 Covers the brief's acceptance scenario end to end through the real host: session affinity,
-ranking changes, 429-driven failover and rebinding, 503 temporary failover, subagent
+ranking changes, 429-driven failover and rebinding, network retry, 503 temporary failover, subagent
 inheritance, restart persistence, Codex, streaming, settings via CPA's config API,
 resources, and management authentication.
 """
@@ -46,6 +46,7 @@ class Fixture:
         self.served = []
         self.reject = set()  # 429 with provider headers saying the weekly window is rejected
         self.fail_once = set()  # one 503 then normal
+        self.drop_once = set()  # one connection closed without a response, then normal
         self.errors = []
 
     def reset_at(self, account):
@@ -121,6 +122,10 @@ def handler(fx):
             account = self.account()
             path = self.path.split("?")[0]
             with fx.lock:
+                if account in fx.drop_once:
+                    fx.drop_once.discard(account)
+                    self.close_connection = True
+                    return
                 if account in fx.fail_once:
                     fx.fail_once.discard(account)
                     return self.send(503, {"type": "error", "error": {"type": "overloaded_error", "message": "synthetic"}}, {"Retry-After": "1"})
@@ -240,7 +245,7 @@ def main():
     archive, checksums_path, library = (Path(a).resolve() for a in sys.argv[1:])
     checksums = dict(line.split()[::-1] for line in checksums_path.read_text().splitlines())
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == checksums[archive.name], "CPA checksum mismatch"
-    codex_supported = not archive.name.startswith("CLIProxyAPI_7.")
+    codex_supported = retry_supported = not archive.name.startswith("CLIProxyAPI_7.")  # v7 has no scheduler reject
     fx = Fixture()
     fx.quota["ca"] = [20.0, 20.0]
     fx.quota["cb"] = [20.0, 96.0]
@@ -398,6 +403,13 @@ plugins:
             assert claude("thread-3") == "cc", "new thread should prefer cc"
             assert claude("thread-1", agent="subagent-7") == "cb", "subagent did not inherit parent's account"
 
+            # A connection closed without a response is retried on the thread's account.
+            if retry_supported:
+                fx.drop_once.add("cb")
+                assert claude("thread-1") == "cb", "network error moved the request"
+                assert not fx.drop_once, "the connection was not dropped"
+                assert host.get("/overview")["counters"]["network_retries"] == 1, "retry was not counted"
+
             # 5. A temporary 503 fails over for one request without moving the thread.
             fx.fail_once.add("cb")
             assert claude("thread-1") != "cb", "503 did not fail over"
@@ -456,7 +468,7 @@ plugins:
                     assert before.get(field) == after.get(field), f"credential {a} field {field} changed"
             assert not fx.errors, fx.errors
             print("PASS: CPA host routed " + ("Claude and Codex" if codex_supported else "Claude (Codex skipped: v7 HTTP/2 transport)") + " with session affinity, ranking-change stability, 429 rebind, "
-                  "503 temporary failover, subagent inheritance, restart persistence, streaming, settings reload, "
+                  "network retry, 503 temporary failover, subagent inheritance, restart persistence, streaming, settings reload, "
                   "resources, auth, and disable rollback")
         except BaseException:
             host.dump()

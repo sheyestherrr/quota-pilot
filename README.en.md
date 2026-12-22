@@ -6,7 +6,7 @@ A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) scheduler pl
 
 - **Quota-aware:** it reads each account's five-hour, weekly, monthly, and per-model (Sonnet/Opus/…) windows. New sessions go to the account whose weekly quota resets soonest, or to another policy you choose.
 - **Session-aware:** requests from the same Claude Code or Codex session (and its subagents) stay on the same account, so prompt caches stay warm and a quota change never moves an active conversation.
-- **Failure-aware:** handles 401/403, 429, 5xx, and removed or disabled credentials. Temporary failures fail over for one request; only confirmed, lasting failures move a session.
+- **Failure-aware:** handles 401/403, 429, 5xx, and removed or disabled credentials. Network errors are retried on the same account first. Temporary failures fail over for one request; only confirmed, lasting failures move a session.
 - **No core fork:** a native CPA plugin (ABI 1, schema 6), loaded by stock CPA v8 and v7.
 
 - **Author:** kpatdev (fork of Shreyash/[webdevcaptain](https://github.com/webdevcaptain)'s quota-reset-router)
@@ -36,7 +36,8 @@ For every Claude or Codex request CPA offers the plugin its eligible accounts. T
 1. **Session.** It derives a session from the request headers, using the same precedence CPA uses: `X-Claude-Code-Session-Id`, Codex `Session-Id` / thread headers, and generic session headers. The ID is hashed together with the client's API key, so two clients never share a session. Per-request IDs are ignored.
 2. **Affinity.** If the session is bound to an account that is still usable, that account is chosen. A Claude Code subagent with no binding of its own inherits its parent session's account.
 3. **Failures.**
-   - The binding is kept and only this request fails over when the bound account is temporarily unusable: rate-limited, a 5xx circuit is open, or a reset is awaiting confirmation.
+   - After a network error (connection refused, reset, or closed; proxy unavailable) the request is retried on the same account `network_retries` times (default 2, after 0.5 s and 1 s). Only then does it fail over, and the binding is kept. Errors with an HTTP status are not retried.
+   - The binding is kept and only this request fails over when the bound account is temporarily unusable: rate-limited, a circuit is open after 5xx or network errors, or a reset is awaiting confirmation.
    - The session is rebound when the account is exhausted, rejected (401/403), removed, disabled, or unable to serve the model. `rebind_policy` tunes this.
 4. **New sessions.** The account is chosen by policy among accounts with fresh quota data:
 
@@ -179,6 +180,7 @@ All keys go under `plugins.configs.kpatdev-quota-router`. `enabled` and `priorit
 | `new_session_min_remaining` | `5` | 0–50 | % left below which an account takes no new sessions while others are ready |
 | `pressure_min_hours` | `0.5` | 0.1–24 | floor on hours-to-reset in `quota_pressure` |
 | `balanced_five_hour_soft_limit` | `85` | 50–100 | five-hour used % above which `balanced` ranks an account last |
+| `network_retries` | `2` | 0–5 | retries on the same account after a network error, see below; `0` disables |
 | `schedule_across_priorities` | `true` | bool | let CPA offer accounts from lower priority tiers so the plugin can fail over to them |
 | `affinity_enabled` | `true` | bool | keep sessions on one account |
 | `affinity_ttl` | `3h` | 5m–168h | idle time after which a binding expires |
@@ -200,6 +202,17 @@ All keys go under `plugins.configs.kpatdev-quota-router`. `enabled` and `priorit
 - `conservative` moves a session only on confirmed exhaustion, a credential rejection, removal, disablement, or the account losing the model.
 - `eager` also moves it after a temporary failover succeeds on another account.
 - `never` fails over per request but keeps the binding unless the account is removed.
+
+`network_retries` is carried out by CPA's retry rounds, so CPA's `request-retry` must be at least this value:
+
+```yaml
+request-retry: 3
+```
+
+- If `request-retry` is lower, a network error fails the request instead of moving it to another account. The settings page shows a warning, and the plugin lowers the number of retries after CPA leaves two of them undone in a row.
+- An attempt that takes longer than 10 s to fail, such as a connection timeout, is not retried.
+- An HTTP proxy that refuses a connection with an error status, such as 502, is not retried, because CPA does not treat it as a network error. SOCKS5 proxies are not affected.
+- All attempts of one request count as one failure. After 3 failures within 5 minutes the account is paused for 1 minute, longer if it happens again, up to 10 minutes.
 
 Change settings without a restart from the dashboard, or with CPA's API:
 

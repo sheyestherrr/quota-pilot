@@ -13,6 +13,9 @@ Known limits of kpatdev-quota-router 1.1.1, grouped by cause. Each item says wha
   - After a 5xx, CPA applies its own cooldown (about 60 s, shorter with `Retry-After`) on top of the plugin's circuit breaker.
   - A bound account in CPA cooldown simply isn't offered. The plugin fails over for that request and keeps the binding.
 - **Usage records arrive asynchronously**, one per upstream attempt, after the response. Health changes (429, 401, 5xx) take effect from the next pick, not the attempt in flight. CPA's own retry covers the attempt in flight.
+- **Same-account retries depend on CPA's `request-retry`**, which plugins cannot read. If it is lower than `network_retries`, up to two requests fail on a network error before the plugin stops retrying. The settings page shows a warning. CPA v7 has no way for a scheduler to reject a pick, so the plugin stops retrying there after two attempts.
+  - An HTTP proxy that refuses a connection with an error status (such as 502) is not retried: CPA does not treat it as a network error. SOCKS5 proxies are not affected.
+  - An attempt that takes longer than 10 s to fail is not retried, and neither is a response that has already started.
 - **Native plugins run in CPA's process** with access to its credentials and traffic. Expected errors and panics in `pick` fall back to CPA routing. A crash in native code can still take CPA down.
 
 ## Quota data

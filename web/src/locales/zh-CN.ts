@@ -128,6 +128,7 @@ export const zh: Record<string, string> = {
   "pending": "等待中",
   "refreshing": "刷新中",
   "error": "错误",
+  "no HTTP response": "无 HTTP 响应",
   "disabled": "已停用",
 
   // Reasons
@@ -396,6 +397,9 @@ export const zh: Record<string, string> = {
   "HTTP status": "HTTP 状态码",
   "Outcome @result": "结果",
   "Failed": "失败",
+  "Network error": "网络错误",
+  "Retry {n}": "第 {n} 次重试",
+  "This is retry {n} of the request on the same account.": "这是该请求在同一账号上的第 {n} 次重试。",
   "Succeeded": "成功",
   "When": "时间",
   "No usage record matched this decision yet (requests without a session cannot be matched).": "暂无与该决策匹配的用量记录。无会话标识的请求无法匹配。",
@@ -475,6 +479,8 @@ export const zh: Record<string, string> = {
   "restart": "需重启",
   "changed": "已修改",
   " Range {min}–{max}.": "取值范围：{min}–{max}。",
+  "CPA's request-retry is {n}, lower than this value. When CPA does not carry out a retry, the request fails instead of moving to another account. Set request-retry to {min} or more in CPA's configuration.": "CPA 的 request-retry 为 {n}，小于此值。CPA 不执行重试时，请求会直接失败，而不会转移到其他账号。请在 CPA 配置中将 request-retry 设为 {min} 或更大的值。",
+  "CPA did not carry out recent retries. For now, requests are retried at most {n} times. Check request-retry in CPA's configuration.": "CPA 近期未执行重试，当前最多重试 {n} 次。请检查 CPA 配置中的 request-retry。",
   "Policy preview": "策略预览",
   "no changes applied": "仅预览，不应用更改",
   "model (optional)": "模型（可选）",

@@ -30,7 +30,12 @@ export function SettingsPage({ reloadOverview }: PageProps) {
   const [check, setCheck] = useState<Validation>();
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [cpaRetry, setCpaRetry] = useState<number>();
   const s = q.data;
+
+  useEffect(() => {
+    request<Record<string, number>>("/v0/management/request-retry", { absolute: true }).then((r) => setCpaRetry(r["request-retry"]), () => undefined);
+  }, []);
 
   const patch = useMemo(() => {
     if (!s) return {};
@@ -109,7 +114,8 @@ export function SettingsPage({ reloadOverview }: PageProps) {
             <section className="panel" key={g} aria-labelledby={`g-${g}`}>
               <div className="panel-head"><h2 id={`g-${g}`}>{t(g)}</h2></div>
               {fields.map((f) => (
-                <Field key={f.name} f={f} value={value(f.name)} onChange={(v) => set(f.name, v)} changed={f.name in patch} error={errFor(f.name)} />
+                <Field key={f.name} f={f} value={value(f.name)} onChange={(v) => set(f.name, v)} changed={f.name in patch} error={errFor(f.name)}
+                  notice={f.name === "network_retries" ? retryNotice(Number(value(f.name)), s, cpaRetry) : undefined} />
               ))}
             </section>
           ))}
@@ -166,7 +172,18 @@ export function SettingsPage({ reloadOverview }: PageProps) {
   );
 }
 
-function Field({ f, value, onChange, changed, error }: { f: SchemaField; value: unknown; onChange: (v: unknown) => void; changed: boolean; error?: string }) {
+/** Warns when CPA will not carry out the configured retries. */
+export function retryNotice(retries: number, s: Pick<Settings, "config" | "network_retry_limit">, cpaRetry?: number): string | undefined {
+  if (cpaRetry !== undefined && retries > cpaRetry) {
+    return t("CPA's request-retry is {n}, lower than this value. When CPA does not carry out a retry, the request fails instead of moving to another account. Set request-retry to {min} or more in CPA's configuration.", { n: cpaRetry, min: retries });
+  }
+  if (s.network_retry_limit < Number(s.config.network_retries)) {
+    return t("CPA did not carry out recent retries. For now, requests are retried at most {n} times. Check request-retry in CPA's configuration.", { n: s.network_retry_limit });
+  }
+  return undefined;
+}
+
+function Field({ f, value, onChange, changed, error, notice }: { f: SchemaField; value: unknown; onChange: (v: unknown) => void; changed: boolean; error?: string; notice?: string }) {
   const id = `f-${f.name}`;
   let control: React.ReactNode;
   if (f.type === "boolean") {
@@ -198,6 +215,7 @@ function Field({ f, value, onChange, changed, error }: { f: SchemaField; value: 
         </div>
         <div className="setting-desc">{t(f.description)}</div>
         <div className="setting-effect">{t(f.effect)}{f.min && f.max ? t(" Range {min}–{max}.", { min: f.min, max: f.max }) : ""}</div>
+        {notice && <div style={{ color: "var(--warning-text)", fontSize: 12, marginTop: 4 }} role="status">{notice}</div>}
         {error && <div className="error-text" role="alert">{error}</div>}
       </div>
       <div className="setting-control">{control}</div>

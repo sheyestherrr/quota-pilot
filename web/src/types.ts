@@ -110,6 +110,7 @@ export interface Counters {
   rebinds: number;
   inherited: number;
   observed: number;
+  network_retries: number;
 }
 
 export interface ProviderSummary {
@@ -196,10 +197,12 @@ export interface Decision {
   bound_auth_id?: string;
   applied: boolean;
   affinity_overrode_ranking: boolean;
+  /** Numbers a repeated attempt of one request on the same account. */
+  retry?: number;
   fallback?: boolean;
   ranked: Ranked[] | null;
   skipped: Skip[] | null;
-  result?: { at: string; auth_id: string; status: number; failed: boolean };
+  result?: { at: string; auth_id: string; status: number; failed: boolean; network?: boolean };
 }
 
 export interface Counts {
@@ -250,6 +253,7 @@ export interface Settings {
   schema: SchemaField[];
   generation: string;
   patch_path: string;
+  network_retry_limit: number;
 }
 
 export interface Change {

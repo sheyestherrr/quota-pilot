@@ -35,7 +35,11 @@ type PickRequest struct {
 	// PinnedAuthID is set when CPA pinned execution to one account
 	// (WebSocket continuation or an explicit pin).
 	PinnedAuthID string
-	Candidates   []Candidate
+	// LastAuthID is the account whose attempt just failed in the same round.
+	LastAuthID string
+	// RequestKey is equal for all picks of one client request.
+	RequestKey string
+	Candidates []Candidate
 }
 
 // Outcome is one upstream attempt reported by CPA's usage stream.
@@ -49,6 +53,10 @@ type Outcome struct {
 	Failed     bool
 	Status     int
 	Headers    http.Header
+	// StartedAt is when the attempt began.
+	StartedAt time.Time
+	// Network marks a failure without an HTTP response.
+	Network bool
 }
 
 // RosterEntry is one credential from host.auth.list.
@@ -97,6 +105,10 @@ type Router struct {
 	lastModel map[string]string
 	counters  Counters
 	dirty     bool
+
+	attempts    map[string]*attempt // by request key
+	retryMiss   map[int]int         // unanswered rejections by retry number
+	retryMissAt time.Time
 }
 
 // Counters are cumulative since process start.
@@ -111,6 +123,8 @@ type Counters struct {
 	Inherited  uint64 `json:"inherited"`
 	Observed   uint64 `json:"observed"`
 	Unrelated  uint64 `json:"unrelated_provider"`
+	// NetworkRetries counts retries on the same account after a network error.
+	NetworkRetries uint64 `json:"network_retries"`
 }
 
 // New returns an empty router.
@@ -127,6 +141,8 @@ func New(cfg config.Config, now Clock) *Router {
 		decisions: newDecisionLog(cfg.ActivityRetention),
 		manualAt:  map[string]time.Time{},
 		lastModel: map[string]string{},
+		attempts:  map[string]*attempt{},
+		retryMiss: map[int]int{},
 	}
 }
 
@@ -144,6 +160,7 @@ func (r *Router) Configure(cfg config.Config) {
 	defer r.mu.Unlock()
 	wasShadow := r.cfg.Mode == config.ModeShadow
 	r.cfg = cfg
+	clear(r.retryMiss)
 	r.decisions.resize(cfg.ActivityRetention)
 	if wasShadow && cfg.Mode == config.ModeActive {
 		for _, b := range r.bindings {

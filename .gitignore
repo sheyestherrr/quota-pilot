@@ -9,3 +9,4 @@
 /web/*.tsbuildinfo
 __pycache__/
 *.pyc
+/tmp/

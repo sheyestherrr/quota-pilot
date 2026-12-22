@@ -55,6 +55,7 @@ type Config struct {
 	RebindPolicy              string            `yaml:"rebind_policy" json:"rebind_policy"`
 	PressureMinHours          float64           `yaml:"pressure_min_hours" json:"pressure_min_hours"`
 	BalancedFiveHourSoftLimit float64           `yaml:"balanced_five_hour_soft_limit" json:"balanced_five_hour_soft_limit"`
+	NetworkRetries            int               `yaml:"network_retries" json:"network_retries"`
 	NewSessionMinRemaining    float64           `yaml:"new_session_min_remaining" json:"new_session_min_remaining"`
 	ScheduleAcrossPriorities  bool              `yaml:"schedule_across_priorities" json:"schedule_across_priorities"`
 	AccountPriority           map[string]int    `yaml:"account_priority" json:"account_priority"`
@@ -84,6 +85,7 @@ func Default() Config {
 		RebindPolicy:              RebindConservative,
 		PressureMinHours:          0.5,
 		BalancedFiveHourSoftLimit: 85,
+		NetworkRetries:            2,
 		NewSessionMinRemaining:    5,
 		ScheduleAcrossPriorities:  true,
 		AccountPriority:           map[string]int{},
@@ -210,6 +212,9 @@ func (c Config) Validate() Errors {
 	if math.IsNaN(c.NewSessionMinRemaining) || c.NewSessionMinRemaining < 0 || c.NewSessionMinRemaining > 50 {
 		add("new_session_min_remaining", "must be between 0 and 50")
 	}
+	if c.NetworkRetries < 0 || c.NetworkRetries > 5 {
+		add("network_retries", "must be between 0 and 5")
+	}
 	if c.ActivityRetention < 100 || c.ActivityRetention > 20000 {
 		add("activity_retention", "must be between 100 and 20000")
 	}
@@ -294,6 +299,7 @@ func (c Config) yamlMap() map[string]any {
 		"rebind_policy":                 c.RebindPolicy,
 		"pressure_min_hours":            c.PressureMinHours,
 		"balanced_five_hour_soft_limit": c.BalancedFiveHourSoftLimit,
+		"network_retries":               c.NetworkRetries,
 		"new_session_min_remaining":     c.NewSessionMinRemaining,
 		"schedule_across_priorities":    c.ScheduleAcrossPriorities,
 		"account_priority":              priority,
@@ -327,6 +333,7 @@ func Schema() []Field {
 		{"mode", "enum", []string{ModeShadow, ModeActive}, "", "", d.Mode, "Routing", "Shadow records proposed decisions without changing traffic. Active routes requests.", "Switching to active starts steering new and bound sessions immediately.", false},
 		{"strategy", "enum", []string{StrategyResetFirst, StrategyQuotaPressure, StrategyBalanced, StrategyManualPriority}, "", "", d.Strategy, "Routing", "How new sessions are ranked.", "Affects new sessions and failovers only; bound sessions stay put.", false},
 		{"manual_priority_base", "enum", []string{StrategyResetFirst, StrategyQuotaPressure, StrategyBalanced}, "", "", d.ManualPriorityBase, "Routing", "Ranking used after account priority when strategy is manual_priority.", "Affects new sessions and failovers only.", false},
+		{"network_retries", "integer", nil, "0", "5", d.NetworkRetries, "Routing", "Retries on the same account after a network error, before the request moves to another account; zero disables. CPA's request-retry must be at least this value.", "Affects active mode only. Errors with an HTTP status are not retried.", false},
 		{"schedule_across_priorities", "boolean", nil, "", "", d.ScheduleAcrossPriorities, "Routing", "Receive candidates from every CPA priority tier so a lower tier is used when a higher tier is exhausted.", "Higher tiers still win while usable.", false},
 		{"affinity_enabled", "boolean", nil, "", "", d.AffinityEnabled, "Affinity", "Keep each session on the account it started on.", "Turning off makes every request rank independently; bindings are kept for when it is turned back on.", false},
 		{"affinity_ttl", "duration", nil, "5m", "168h", d.AffinityTTL.String(), "Affinity", "Idle time after which a binding expires. Each request renews it.", "Shorter values release idle sessions sooner.", false},

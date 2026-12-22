@@ -45,9 +45,10 @@ type Host interface {
 // Runtime is the plugin instance. The zero value plus Host is usable.
 type Runtime struct {
 	Host Host
-	// Now and NewFetcher are replaced in tests.
+	// Now, NewFetcher, and Sleep are replaced in tests.
 	Now        func() time.Time
 	NewFetcher func() quota.Fetcher
+	Sleep      func(time.Duration)
 
 	mu          sync.Mutex
 	cfg         config.Config
@@ -535,7 +536,11 @@ func (p *Runtime) Pick(req pluginapi.SchedulerPickRequest) pluginapi.SchedulerPi
 	if r == nil || p.quiesced.Load() {
 		return pluginapi.SchedulerPickResponse{}
 	}
-	d := r.Pick(toPickRequest(req))
+	pick := toPickRequest(req)
+	if p.retryAccount(r, pick) {
+		return pluginapi.SchedulerPickResponse{Handled: true, Reject: true, RejectReason: "retrying the same account after a network error"}
+	}
+	d := r.Pick(pick)
 	if d.Provider == "claude" || d.Provider == "codex" {
 		p.tel.Decision(d.At, d.Provider, d.AuthID, d.Outcome)
 	}
@@ -566,6 +571,10 @@ func toPickRequest(req pluginapi.SchedulerPickRequest) router.PickRequest {
 	if pinned, ok := req.Options.Metadata["pinned_auth_id"].(string); ok {
 		out.PinnedAuthID = strings.TrimSpace(pinned)
 	}
+	if last, ok := req.Options.Metadata["selected_auth_id"].(string); ok {
+		out.LastAuthID = strings.TrimSpace(last)
+	}
+	out.RequestKey = requestKey(req.Options.Headers, req.Model, out.Session.Key)
 	for _, c := range req.Candidates {
 		out.Candidates = append(out.Candidates, router.Candidate{ID: strings.TrimSpace(c.ID), Provider: c.Provider, Priority: c.Priority, Status: c.Status})
 	}
@@ -573,7 +582,7 @@ func toPickRequest(req pluginapi.SchedulerPickRequest) router.PickRequest {
 }
 
 // Usage answers usage.handle. The client API key is used only to derive the
-// caller scope and is not retained; failure bodies are ignored.
+// caller scope and is not retained; failure bodies are only checked for network errors.
 func (p *Runtime) Usage(rec pluginapi.UsageRecord) {
 	r := p.routerOrNil()
 	if r == nil {
@@ -587,7 +596,8 @@ func (p *Runtime) Usage(rec pluginapi.UsageRecord) {
 	if rec.RequestedAt.IsZero() {
 		at = p.now()
 	}
-	o := router.Outcome{At: at, AuthID: rec.AuthID, Provider: provider, Model: rec.Model, Failed: rec.Failed, Status: rec.Failure.StatusCode, Headers: rec.ResponseHeaders}
+	o := router.Outcome{At: at, AuthID: rec.AuthID, Provider: provider, Model: rec.Model, Failed: rec.Failed, Status: rec.Failure.StatusCode, Headers: rec.ResponseHeaders,
+		StartedAt: rec.RequestedAt, Network: rec.Failed && networkError(rec.Failure)}
 	if !rec.Failed && o.Status == 0 {
 		o.Status = http.StatusOK
 	}

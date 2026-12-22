@@ -5,6 +5,8 @@
   "Affects new sessions and failovers only; bound sessions stay put.": "仅影响新会话和故障转移，已绑定的会话不变。",
   "Ranking used after account priority when strategy is manual_priority.": "strategy 为 manual_priority 时，对优先级相同的账号使用的排序策略。",
   "Affects new sessions and failovers only.": "仅影响新会话和故障转移。",
+  "Retries on the same account after a network error, before the request moves to another account; zero disables. CPA's request-retry must be at least this value.": "发生网络错误时在原账号重试的次数，用完后请求才转移到其他账号；0 表示不重试。CPA 的 request-retry 不能小于此值。",
+  "Affects active mode only. Errors with an HTTP status are not retried.": "仅在启用（active）模式下生效。带有 HTTP 状态码的错误不重试。",
   "Receive candidates from every CPA priority tier so a lower tier is used when a higher tier is exhausted.": "接收 CPA 所有优先级层级的候选账号，高层级账号额度耗尽时使用低层级账号。",
   "Higher tiers still win while usable.": "高层级账号可用时仍优先使用。",
   "Keep each session on the account it started on.": "会话固定使用首次分配的账号。",

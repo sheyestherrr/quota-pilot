@@ -86,7 +86,10 @@ type Decision struct {
 	Ranked           []Ranked  `json:"ranked"`
 	Skipped          []Skip    `json:"skipped"`
 	Result           *Result   `json:"result,omitempty"`
-	sessionFull      string
+	// Retry numbers a repeated attempt of one request on the same account.
+	Retry       int `json:"retry,omitempty"`
+	sessionFull string
+	request     *PickRequest
 }
 
 // Result is the observed upstream outcome attributed to a decision.
@@ -95,6 +98,8 @@ type Result struct {
 	AuthID string    `json:"auth_id"`
 	Status int       `json:"status"`
 	Failed bool      `json:"failed"`
+	// Network marks a failure without an HTTP response.
+	Network bool `json:"network,omitempty"`
 }
 
 type eval struct {
@@ -115,7 +120,7 @@ func (r *Router) Pick(req PickRequest) Decision {
 	defer r.mu.Unlock()
 	now := r.now()
 	provider := normalizeProvider(req.Provider)
-	d := Decision{At: now, Provider: provider, Model: req.Model, Stream: req.Stream, Mode: r.cfg.Mode, Policy: r.cfg.Strategy}
+	d := Decision{At: now, Provider: provider, Model: req.Model, Stream: req.Stream, Mode: r.cfg.Mode, Policy: r.cfg.Strategy, request: &req}
 	if !supportedProvider(provider) {
 		r.counters.Unrelated++
 		d.Outcome, d.Cause = OutcomeDelegated, "provider_not_supported"
@@ -285,6 +290,7 @@ func (r *Router) finish(d Decision) Decision {
 	if d.Outcome == OutcomeAffinity {
 		r.counters.Affinity++
 	}
+	r.trackAttempt(&d)
 	d.ID = r.decisions.add(d)
 	return d
 }
@@ -642,7 +648,7 @@ func (r *Router) learnLocked(o Outcome, provider string, now time.Time) {
 	if !o.HasSession {
 		return
 	}
-	r.decisions.attach(provider, o.Session.Key, Result{At: now, AuthID: o.AuthID, Status: o.Status, Failed: o.Failed}, now)
+	r.decisions.attach(provider, o.Session.Key, Result{At: now, AuthID: o.AuthID, Status: o.Status, Failed: o.Failed, Network: o.Network}, now)
 	if !r.cfg.AffinityEnabled || o.Failed {
 		return
 	}

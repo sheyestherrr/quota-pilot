@@ -85,7 +85,8 @@ or failed (`internal/runtime/executor/helps/usage_helpers.go`). Used fields:
 - `ResponseHeaders` → passive quota observation (`Anthropic-Ratelimit-Unified-*`,
   `X-Codex-Primary-*`/`Secondary-*`).
 
-Ignored and never stored: `APIKey`, `Failure.Body`, other headers.
+Never stored: `APIKey`, `Failure.Body`, other headers. `Failure.Body` is only
+matched against known network error texts.
 
 There is no correlation ID between a pick and its usage record. Results are
 attributed by (provider, session key, auth ID). Requests without a session are
@@ -96,6 +97,8 @@ counted per account but not joined to a specific decision.
 ```
 pick(req)
   provider ∉ {claude, codex} or mixed → not handled (host decides)
+  the request's first account just failed with a network error
+      and network_retries is not used up → reject; the host offers the account again (ADR 0006)
   key := session(headers, metadata, caller_scope)          # may be empty
   pinned_auth_id present → choose that candidate, never rebind against it
   binding(key) exists:

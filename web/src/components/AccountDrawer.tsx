@@ -116,7 +116,7 @@ export function AccountDrawer({ a, now, onClose, onChanged }: { a: Account; now:
           <dt>{t("Last success")}</dt>
           <dd>{relative(h.last_success_at, now)}</dd>
           <dt>{t("Last failure")}</dt>
-          <dd>{h.last_failure_at ? `${relative(h.last_failure_at, now)} · HTTP ${h.last_failure_status ?? t("error")}` : "—"}</dd>
+          <dd>{h.last_failure_at ? `${relative(h.last_failure_at, now)} · ${h.last_failure_status ? `HTTP ${h.last_failure_status}` : t("no HTTP response")}` : "—"}</dd>
           {h.auth_failed && (<><dt>{t("Login")}</dt><dd style={{ color: "var(--critical-text)" }}>{t("Rejected by provider; re-login in CPA")}</dd></>)}
           {h.auth_suspect && (<><dt>{t("Quota endpoint")}</dt><dd style={{ color: "var(--warning-text)" }}>{t("Rejected the token (traffic may still work)")}</dd></>)}
           {h.rate_limited_until && (<><dt>{t("Rate limited")}</dt><dd>{t("until {time}", { time: absolute(h.rate_limited_until) })}</dd></>)}

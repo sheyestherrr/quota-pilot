@@ -14,6 +14,8 @@
 
 **Failover** — serving one request from another account while the binding stays unchanged.
 
+**Same-account retry** — repeating a request on its account after a network error, before a failover. In code: `NetworkRetry`; the setting is `network_retries`.
+
 **Rebind** — replacing a binding's account because the bound account is permanently unusable for it.
 
 **Inheritance** — a child session (subagent, fork) taking its parent's account on its first request.

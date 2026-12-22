@@ -6,7 +6,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 
 - **额度感知：** 读取每个账号的 5-hour、Weekly、Monthly 额度窗口，以及按模型（Sonnet、Opus 等）划分的额度窗口。新会话默认分配给 Weekly 额度最早重置的账号，也可以改用其他策略。
 - **会话感知：** 同一 Claude Code 或 Codex 会话（包括其子代理）的请求使用同一账号，以保持提示词缓存有效。额度变化不会使进行中的会话切换账号。
-- **故障感知：** 处理 401/403、429、5xx，以及已移除或已停用的凭据。临时故障只对当前请求进行故障转移；只有确认的持续性故障才会使会话更换账号。
+- **故障感知：** 处理 401/403、429、5xx，以及已移除或已停用的凭据。发生网络错误时先在原账号重试；临时故障只对当前请求进行故障转移；只有确认的持续性故障才会使会话更换账号。
 - **无需修改 CPA：** 以 CPA 原生插件形式运行（ABI 1、schema 6），可由官方 CPA v8 和 v7 直接加载。
 
 - **作者：** kpatdev（派生自 Shreyash/[webdevcaptain](https://github.com/webdevcaptain) 的 quota-reset-router）
@@ -36,7 +36,8 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 1. **会话识别。** 插件从请求头中识别会话，优先级与 CPA 一致：`X-Claude-Code-Session-Id`、Codex 的 `Session-Id` 和线程请求头、通用会话请求头。会话 ID 与客户端 API 密钥一起计算哈希，因此不同客户端不会共用会话。单次请求的 ID 会被忽略。
 2. **会话亲和。** 如果会话绑定的账号仍然可用，则选择该账号。Claude Code 子代理没有自己的绑定时，继承父会话的账号。
 3. **故障处理。**
-   - 绑定的账号暂时不可用时，保留绑定，仅对当前请求进行故障转移。这类情况包括：触发速率限制、因 5xx 触发熔断、等待确认额度重置。
+   - 发生网络错误（连接被拒绝、重置或中断，代理不可用等）时，请求先在原账号重试 `network_retries` 次（默认 2 次，间隔 0.5 秒和 1 秒），仍失败才进行故障转移，绑定保持不变。带有 HTTP 状态码的错误不重试。
+   - 绑定的账号暂时不可用时，保留绑定，仅对当前请求进行故障转移。这类情况包括：触发速率限制、因 5xx 或网络错误触发熔断、等待确认额度重置。
    - 账号额度耗尽、凭据被拒绝（401/403）、账号被移除或停用、账号无法提供所请求的模型时，会话重新绑定到其他账号。具体行为由 `rebind_policy` 控制。
 4. **新会话。** 在额度数据有效的账号中，按策略选择：
 
@@ -172,6 +173,7 @@ docker compose -f deploy/docker-compose.yml up -d
 | `new_session_min_remaining` | `5` | 0–50 | 剩余额度百分比下限；有其他就绪账号时，低于该值的账号不接收新会话 |
 | `pressure_min_hours` | `0.5` | 0.1–24 | `quota_pressure` 中距重置小时数的下限 |
 | `balanced_five_hour_soft_limit` | `85` | 50–100 | 5-hour 额度已用百分比的软上限；超过后，`balanced` 将账号排在最后 |
+| `network_retries` | `2` | 0–5 | 发生网络错误时在原账号重试的次数，见下文；`0` 表示不重试 |
 | `schedule_across_priorities` | `true` | 布尔值 | 允许 CPA 提供较低优先级层级的账号，供插件故障转移 |
 | `affinity_enabled` | `true` | 布尔值 | 使会话固定使用同一账号 |
 | `affinity_ttl` | `3h` | 5m–168h | 绑定在空闲多长时间后过期 |
@@ -193,6 +195,17 @@ docker compose -f deploy/docker-compose.yml up -d
 - `conservative`：仅在确认额度耗尽、凭据被拒绝、账号被移除或停用、账号不再提供该模型时，会话才更换账号。
 - `eager`：除上述情况外，临时故障转移在其他账号上成功后，会话也更换账号。
 - `never`：按请求进行故障转移，但保留绑定，除非账号被移除。
+
+`network_retries` 由 CPA 的重试轮次执行，因此 CPA 的 `request-retry` 不能小于该值：
+
+```yaml
+request-retry: 3
+```
+
+- `request-retry` 过小时，网络错误会使请求直接失败，而不会转移到其他账号。设置页会显示提示；CPA 连续两次未执行重试后，插件自动减少重试次数。
+- 单次尝试超过 10 秒才失败（例如连接超时）时不重试。
+- HTTP 代理以错误状态码拒绝连接（例如 502）时不重试，因为 CPA 不将其视为网络错误。SOCKS5 代理不受影响。
+- 同一请求的多次尝试只计为一次失败。账号在 5 分钟内累计 3 次失败后暂停使用 1 分钟，反复出现时逐次延长，最长 10 分钟。
 
 更改设置无需重启。可以在管理面板中修改，也可以调用 CPA 的 API：
 

@@ -85,6 +85,12 @@ function outcomeSentence(d: Decision): string {
   }
 }
 
+/** Outcome of a failed attempt; network errors have no HTTP status. */
+function failureText(r: NonNullable<Decision["result"]>): string {
+  if (r.network) return t("Network error");
+  return r.status ? `HTTP ${r.status}` : t("Failed");
+}
+
 const whyStyle = {
   display: "inline-block",
   maxWidth: 320,
@@ -215,6 +221,7 @@ export function ActivityPage({ provider, search, now }: PageProps) {
                     <td data-label={t("Outcome")}>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <Pill tone={toneFor(x.outcome)}>{outcomeName(x.outcome)}</Pill>
+                        {x.retry ? <Pill tone="info">{t("Retry {n}", { n: x.retry })}</Pill> : null}
                         {!x.applied && x.outcome !== "delegated" && <Pill>{t("shadow")}</Pill>}
                       </div>
                     </td>
@@ -227,7 +234,7 @@ export function ActivityPage({ provider, search, now }: PageProps) {
                         <>
                           {name(x.result.auth_id)}{" "}
                           <span style={x.result.failed ? { color: "var(--critical-text)" } : undefined}>
-                            {x.result.failed ? `HTTP ${x.result.status}` : t("OK")}
+                            {x.result.failed ? failureText(x.result) : t("OK")}
                           </span>
                         </>
                       ) : (
@@ -258,7 +265,7 @@ export function ActivityPage({ provider, search, now }: PageProps) {
             <>
               <section>
                 <h3 className="section-title">{t("Outcome")}</h3>
-                <p style={{ margin: "0 0 10px" }}>{outcomeSentence(d)}</p>
+                <p style={{ margin: "0 0 10px" }}>{outcomeSentence(d)} {d.retry ? t("This is retry {n} of the request on the same account.", { n: d.retry }) : null}</p>
                 <dl className="kv">
                   <dt>{t("Chosen account")}</dt>
                   <dd>{d.auth_id ? dname(d.auth_id) : t("CLIProxyAPI chose")}</dd>
@@ -334,9 +341,9 @@ export function ActivityPage({ provider, search, now }: PageProps) {
                     <dt>{t("Account")}</dt>
                     <dd>{dname(d.result.auth_id)}</dd>
                     <dt>{t("HTTP status")}</dt>
-                    <dd className="num" style={d.result.failed ? { color: "var(--critical-text)" } : undefined}>{d.result.status}</dd>
+                    <dd className="num" style={d.result.failed ? { color: "var(--critical-text)" } : undefined}>{d.result.status || "—"}</dd>
                     <dt>{t("Outcome @result")}</dt>
-                    <dd style={d.result.failed ? { color: "var(--critical-text)" } : undefined}>{d.result.failed ? t("Failed") : t("Succeeded")}</dd>
+                    <dd style={d.result.failed ? { color: "var(--critical-text)" } : undefined}>{d.result.failed ? (d.result.network ? t("Network error") : t("Failed")) : t("Succeeded")}</dd>
                     <dt>{t("When")}</dt>
                     <dd>{relative(d.result.at, now)} <span className="faint">{t("({text})", { text: absolute(d.result.at) })}</span></dd>
                   </dl>

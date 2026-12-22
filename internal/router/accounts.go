@@ -381,6 +381,7 @@ func (r *Router) Observe(o Outcome) {
 		a.Snapshot.MergeObserved(observed)
 		a.HasSnapshot = true
 	}
+	retried := r.observeAttempt(o, provider, now)
 	h := &a.Health
 	if !o.Failed && (o.Status == 0 || o.Status < 400) {
 		h.LastSuccessAt = now
@@ -397,7 +398,9 @@ func (r *Router) Observe(o Outcome) {
 	} else {
 		h.LastFailureAt = now
 		h.LastStatus = o.Status
-		r.classifyFailure(a, o, now, observed)
+		if !retried {
+			r.classifyFailure(a, o, now, observed)
+		}
 	}
 	r.learnLocked(o, provider, now)
 }
