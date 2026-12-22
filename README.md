@@ -58,7 +58,7 @@ It never sends inference requests to measure quota and never refreshes or writes
 
 ## Install
 
-1. Download `kpatdev-quota-router_<version>_<os>_<arch>.zip` for your platform from the [latest release](https://github.com/kpatdev/quota-router/releases/latest) and check it against `checksums.txt`. Optionally verify build provenance: `gh attestation verify <zip> --repo kpatdev/quota-router`.
+1. Download `kpatdev-quota-router_<version>_<os>_<arch>.zip` for your platform from the [latest release](https://github.com/sheyestherrr/quota-router/releases/latest) and check it against `checksums.txt`. Optionally verify build provenance: `gh attestation verify <zip> --repo sheyestherrr/quota-router`.
 2. Extract `kpatdev-quota-router.so` (Linux), `.dylib` (macOS), or `.dll` (Windows) into CPA's plugin directory (`plugins.dir`) as a regular file. Symlinks are not loaded.
 3. Merge into `config.yaml`:
 
@@ -85,7 +85,7 @@ Once this repository has a published release containing the platform ZIPs and
 `checksums.txt`, add this custom store URL in CLIProxyAPI's plugin store:
 
 ```text
-https://raw.githubusercontent.com/kpatdev/quota-router/main/registry.json
+https://raw.githubusercontent.com/sheyestherrr/quota-router/main/registry.json
 ```
 
 Alternatively, merge these settings into your existing Docker deployment's
@@ -96,7 +96,7 @@ plugins:
   enabled: true
   dir: /CLIProxyAPI/plugins
   store-sources:
-    - https://raw.githubusercontent.com/kpatdev/quota-router/main/registry.json
+    - https://raw.githubusercontent.com/sheyestherrr/quota-router/main/registry.json
   configs:
     kpatdev-quota-router:
       enabled: true
