@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { hasKey, onKeyChange, request, setKey } from "./api";
-import { IconAccounts, IconActivity, IconLogout, IconMenu, IconMoon, IconOverview, IconRefresh, IconSearch, IconSessions, IconSettings, IconSun, IconUsage, Logo } from "./components/icons";
+import { getConnection, onConnectionChange } from "./api";
+import { ConnectionNotice } from "./components/ConnectionNotice";
+import { IconAccounts, IconActivity, IconMenu, IconMoon, IconOverview, IconRefresh, IconSearch, IconSessions, IconSettings, IconSun, IconUsage, Logo } from "./components/icons";
 import { LanguageSwitch } from "./components/LanguageSwitch";
 import { Banner, Pill, Seg } from "./components/ui";
 import { relative } from "./format";
@@ -49,7 +50,7 @@ function useRoute(): [Route] {
   return [route];
 }
 
-// Theme preference is not sensitive, so it may persist; the management key never does.
+// Theme preference is not sensitive, so it may persist.
 function initialTheme(): "dark" | "light" {
   try {
     const t = localStorage.getItem("qr-theme");
@@ -61,7 +62,7 @@ function initialTheme(): "dark" | "light" {
 }
 
 export function App() {
-  const authed = useSyncExternalStore(onKeyChange, hasKey);
+  const connection = useSyncExternalStore(onConnectionChange, getConnection);
   // Re-renders the whole tree when the language changes; nothing below is memoized.
   useSyncExternalStore(onLangChange, getLang);
   const [theme, setTheme] = useState(initialTheme);
@@ -76,53 +77,9 @@ export function App() {
   const toggle = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
   return (
     <>
-      {authed ? <Shell theme={theme} toggleTheme={toggle} /> : <Login />}
+      {connection.status === "connected" ? <Shell theme={theme} toggleTheme={toggle} /> : <ConnectionNotice connection={connection} />}
       <Toasts />
     </>
-  );
-}
-
-function Login() {
-  const [value, setValue] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    setKey(value.trim());
-    try {
-      await request("/settings");
-      setValue("");
-    } catch (err) {
-      setKey("");
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <main className="login">
-      <form className="panel login-card" onSubmit={submit}>
-        <div className="brand" style={{ padding: 0 }}>
-          <span className="brand-mark"><Logo /></span>
-          <div>
-            <div className="brand-name">Quota Router</div>
-            <div className="brand-sub">{t("CLIProxyAPI plugin")}</div>
-          </div>
-          <span className="spacer" />
-          <LanguageSwitch />
-        </div>
-        <h1>{t("Connect with your management key")}</h1>
-        <div className="field">
-          <label htmlFor="key">{t("Management key")}</label>
-          <input id="key" className="input" type="password" autoComplete="off" spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)} autoFocus required />
-          <span className="hint">{t("The same key as CLIProxyAPI's management panel. It stays in this tab's memory and is forgotten when you close or reload it.")}</span>
-        </div>
-        {error && <div className="error-text" role="alert">{t(error)}</div>}
-        <button className="btn primary" type="submit" disabled={busy || !value.trim()}>{busy ? t("Checking…") : t("Connect")}</button>
-      </form>
-    </main>
   );
 }
 
@@ -189,11 +146,9 @@ function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: (
             <LanguageSwitch />
           </div>
           <div className="foot-row">
+            <span>{t("Theme")}</span>
             <button className="btn sm ghost" onClick={toggleTheme} aria-label={theme === "dark" ? t("Switch to light theme") : t("Switch to dark theme")}>
               {theme === "dark" ? <IconSun /> : <IconMoon />} {theme === "dark" ? t("Light") : t("Dark")}
-            </button>
-            <button className="btn sm ghost" onClick={() => setKey("")} aria-label={t("Sign out and forget the management key")}>
-              <IconLogout /> {t("Sign out")}
             </button>
           </div>
         </div>

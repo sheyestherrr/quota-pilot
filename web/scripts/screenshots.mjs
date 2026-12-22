@@ -2,6 +2,7 @@
 // Usage: node scripts/screenshots.mjs [outDir] [pages...]
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { signIn } from "./signin.mjs";
 
 const base = process.env.QR_URL ?? "http://127.0.0.1:18318/v0/resource/plugins/kpatdev-quota-router/index.html";
 const key = process.env.QR_KEY ?? "demo-management-key";
@@ -22,13 +23,12 @@ for (const [vpName, vp] of Object.entries(viewports)) {
   for (const theme of themes) {
     const ctx = await browser.newContext({ ...vp, colorScheme: theme });
     await ctx.addInitScript((t) => localStorage.setItem("qr-theme", t), theme);
+    await signIn(ctx, key);
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     await page.goto(base);
-    await page.fill("#key", key);
-    await page.click("button[type=submit]");
     await page.waitForSelector(".sidebar");
     for (const p of pages) {
       await page.evaluate((r) => (location.hash = `/${r}`), p);

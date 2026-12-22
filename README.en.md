@@ -130,9 +130,14 @@ Plugin state (session bindings, quota cache, usage history) is written to `plugi
 
 ## Dashboard
 
-Open `http://<cpa-host>:8317/v0/resource/plugins/kpatdev-quota-router/index.html` and enter CPA's management key. The key is held in memory for the tab and sent only to CPA's management API. Reloading the page asks for it again.
+Sign in to CPA's management page (`http://<cpa-host>:8317/management.html`) with "Remember password" selected, then open **Quota Router** from its menu. You can also open `http://<cpa-host>:8317/v0/resource/plugins/kpatdev-quota-router/index.html` directly.
 
-The dashboard is available in Simplified Chinese (default) and English. Switch at the bottom of the sidebar or on the sign-in page; the choice is stored in the browser.
+The dashboard uses CPA's sign-in and never asks for the key. It shows a notice instead when:
+- you signed in to CPA without "Remember password", or signed out of it;
+- the management key has changed: sign in to CPA's management page again;
+- the two pages are opened under different addresses, such as `localhost` and an IP address.
+
+The dashboard is available in Simplified Chinese (default) and English. Switch at the bottom of the sidebar; the choice is stored in the browser.
 
 | Page | Shows |
 |---|---|
@@ -239,7 +244,7 @@ This fork is a drop-in replacement with a new plugin ID, `kpatdev-quota-router`,
 
 - **No secrets leave the plugin.** OAuth tokens, refresh tokens, authorization headers, API keys, credential files, request bodies, and prompt text never appear in dashboard responses, logs, exports, or the state file. The plugin test suite checks every management route and the state file for synthetic secrets.
 - **Identifiers are minimized.** Session IDs are stored only as truncated SHA-256 hashes of (client key scope, session ID). Account IDs are credential file names and often contain an email address. The dashboard displays them shortened (`claude-w•••@•••.example.json`) unless you set an `account_alias`. Exports replace them with opaque handles. Management API responses include full IDs, because actions such as refresh need them.
-- **Management key.** The dashboard keeps it in memory only. It is not written to `localStorage`, `sessionStorage`, cookies, or URLs. A 401 clears it.
+- **Management key.** The dashboard reads the key that CPA's management page keeps in the browser's `localStorage` when "Remember password" is selected, and uses it only for the management API of the same CPA. It does not store the key itself or put it in URLs. CPA obfuscates the stored key but does not encrypt it, so do not select "Remember password" on a shared device.
 - **Static assets carry no data** and are served with a strict CSP (`default-src 'self'`, no inline scripts, no third-party origins, no analytics).
 - **Quota polling** uses account proxies, then environment proxies, then direct, and never follows redirects. Credentials with `base_url` are not polled. See the configuration reference for the global proxy limitation.
 - **Mutating routes** require JSON, cap bodies at 64 KiB, and the destructive one (clear sessions) requires an explicit confirmation string.
@@ -280,7 +285,7 @@ make native-test  # Linux: load the library through the plugin C ABI
 make host-test    # run the official CPA release with the plugin against local TLS fixtures
 make zip          # dist/release/kpatdev-quota-router_<version>_<target>.zip
 make load-test    # load the zip into the official CPA; TARGET must match this machine
-make demo         # CPA + plugin + synthetic accounts and traffic on :18318 (key: demo-management-key)
+make demo         # CPA + plugin + synthetic accounts and traffic on :18318 (management key: demo-management-key)
 cd web && pnpm test                          # dashboard unit tests
 cd web && pnpm a11y                          # axe WCAG 2.1 AA audit of every page against make demo
 python3 tests/docker_persistence.py <lib.so> # official Docker image persistence test
@@ -289,6 +294,7 @@ python3 tests/docker_persistence.py <lib.so> # official Docker image persistence
 - Build and test targets take `TARGET`: `linux_amd64` (default), `linux_arm64`, `darwin_amd64`, `darwin_arm64`, or `windows_amd64`. Linux and Windows builds run in a pinned Docker image; macOS builds need a macOS host. `CPA_VERSION` selects the CPA release the host tests download (default 8.0.27); checksums are verified.
 - If the host catalog no longer includes `gpt-5.5`, select a supported Codex model with `make host-test CPA_VERSION=8.1.25 CPA_TEST_CODEX_MODEL=gpt-6.3-astra`. The default remains `gpt-5.5`.
 - All integration tests use synthetic credentials and local TLS fixtures with networking disabled; they never contact real providers. `make demo` and the dashboard screenshots (`cd web && node scripts/screenshots.mjs`) use the same fixtures.
+- Start the front-end dev server with `VITE_MANAGEMENT_KEY=demo-management-key pnpm dev`. It runs on another address than CPA and cannot read CPA's sign-in, so the variable supplies the key. Production builds ignore it.
 - Dashboard texts are keyed by their English source text. The Chinese translations are in `web/src/locales/zh-CN.ts`, those of the setting descriptions in `internal/config/zh-CN.json`. Tests fail when a translation is missing; the dashboard then shows the English text.
 - Design: [spec](docs/spec/quota-session-scheduler.md), [architecture](docs/architecture.md), [ADRs](docs/adr), [glossary](GLOSSARY.md).
 

@@ -25,12 +25,11 @@ export const zh: Record<string, string> = {
   "Healthy": "正常",
   "Degraded": "异常",
   "Language": "语言",
+  "Theme": "主题",
   "Light": "浅色",
   "Dark": "深色",
   "Switch to light theme": "切换到浅色主题",
   "Switch to dark theme": "切换到深色主题",
-  "Sign out": "退出",
-  "Sign out and forget the management key": "退出并清除管理密钥",
   "Open navigation": "打开导航菜单",
   "Provider": "服务商",
   "All": "全部",
@@ -50,13 +49,14 @@ export const zh: Record<string, string> = {
   "Session bindings are not being saved ({reason}). They will not survive a restart. Check {setting} and that only one proxy uses it.":
     "会话绑定未能保存（{reason}），重启后将丢失。请检查 {setting}，并确认只有一个 CPA 实例使用该目录。",
 
-  // Sign-in
-  "Connect with your management key": "使用管理密钥连接",
-  "Management key": "管理密钥",
-  "The same key as CLIProxyAPI's management panel. It stays in this tab's memory and is forgotten when you close or reload it.":
-    "与 CLIProxyAPI 管理面板使用同一密钥。密钥仅保存在当前标签页的内存中，关闭或重新加载页面后即清除。",
-  "Checking…": "正在验证…",
-  "Connect": "连接",
+  // Connection to CPA
+  "Connecting to CPA": "正在连接 CPA",
+  "Sign in to CPA first": "请先登录 CPA",
+  "Could not connect to CPA": "无法连接 CPA",
+  "Sign in on CPA's management page with “Remember password” selected. This dashboard then opens automatically. Use the same address for both pages.":
+    "请在 CPA 管理页面勾选“记住密码”并登录，本面板随后自动打开。两个页面须使用相同的地址访问。",
+  "Open CPA's management page": "打开 CPA 管理页面",
+  "Retry": "重试",
 
   // Time
   "now": "刚刚",
@@ -489,7 +489,10 @@ export const zh: Record<string, string> = {
 
   // Errors raised by the dashboard
   "CLIProxyAPI is unreachable.": "无法连接 CLIProxyAPI。",
-  "The management key was rejected.": "管理密钥无效。",
+  "This browser has no remembered CPA sign-in.": "当前浏览器中没有已保存的 CPA 登录信息。",
+  "CPA rejected the remembered management key.": "CPA 拒绝了已保存的管理密钥，该密钥可能已更换。",
+  "CPA blocked this address after too many failed attempts. Try again in {time}.": "失败次数过多，CPA 已暂时禁止当前地址访问。请在 {time}后重试。",
+  "CPA has no management key configured.": "CPA 未设置管理密钥。",
   "Remote management is disabled for this address.": "CPA 未允许从当前地址进行远程管理。",
   "The plugin is not loaded or not enabled.": "插件未加载或未启用。",
   "Too many requests. Try again shortly.": "请求过于频繁，请稍后重试。",

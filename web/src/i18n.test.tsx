@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { connect } from "./api";
 import { App } from "./App";
 import { duration, goDuration, reason, relative, until } from "./format";
 import { getLang, list, rich, setLang, t, tn } from "./i18n";
@@ -26,19 +27,20 @@ describe("language", () => {
     expect((await import("./i18n")).getLang()).toBe("zh-CN");
   });
 
-  it("switches the sign-in page and remembers the choice", () => {
+  it("switches the page and remembers the choice", async () => {
     render(<App />);
-    expect(screen.getByLabelText("管理密钥")).toBeTruthy();
+    await act(connect);
+    expect(screen.getByRole("heading", { name: "请先登录 CPA" })).toBeTruthy();
     expect(document.documentElement.lang).toBe("zh-CN");
 
     fireEvent.click(screen.getByRole("button", { name: "English" }));
-    expect(screen.getByLabelText("Management key")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sign in to CPA first" })).toBeTruthy();
     expect(document.documentElement.lang).toBe("en");
     expect(localStorage.getItem("qr-lang")).toBe("en");
 
     fireEvent.click(screen.getByRole("button", { name: "中文" }));
     expect(getLang()).toBe("zh-CN");
-    expect(screen.getByLabelText("管理密钥")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "请先登录 CPA" })).toBeTruthy();
   });
 });
 

@@ -188,7 +188,8 @@ complexity for no integrity gain over atomic rename (ADR 0003).
   are unauthenticated, so they contain no data.
 - All data comes from management routes under
   `/v0/management/plugins/kpatdev-quota-router/`, which CPA authenticates with the
-  management key. The key is held in memory only.
+  management key. The dashboard reads the key CPA's management page remembers in
+  `localStorage` (same origin; `web/src/cpaSession.ts`) and does not store it itself.
 - Settings are written through CPA's own `PATCH
   /v0/management/plugins/kpatdev-quota-router/config`, so `config.yaml` stays the
   single source of truth and CPA hot-reloads the plugin. The plugin validates

@@ -18,7 +18,6 @@ export const IconInfo = () => (<svg {...base}><circle cx="12" cy="12" r="9" /><p
 export const IconCheck = () => (<svg {...base}><path d="M20 6 9 17l-5-5" /></svg>);
 export const IconStar = () => (<svg {...base} fill="currentColor" stroke="none"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z" /></svg>);
 export const IconDownload = () => (<svg {...base}><path d="M12 3v12M7 10l5 5 5-5M4 21h16" /></svg>);
-export const IconLogout = () => (<svg {...base}><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" /></svg>);
 export const IconLink = () => (<svg {...base}><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>);
 export const IconChevron = ({ dir = "down" }: { dir?: "down" | "up" }) => (<svg {...base} width={12} height={12} style={{ transform: dir === "up" ? "rotate(180deg)" : undefined }}><path d="m6 9 6 6 6-6" /></svg>);
 export const Logo = () => (

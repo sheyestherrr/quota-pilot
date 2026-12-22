@@ -123,9 +123,14 @@ docker compose -f deploy/docker-compose.yml up -d
 
 ## 管理面板
 
-打开 `http://<cpa-host>:8317/v0/resource/plugins/kpatdev-quota-router/index.html`，输入 CPA 的管理密钥。密钥仅保存在当前标签页的内存中，且只发送给 CPA 的管理 API。重新加载页面后需要再次输入。
+登录 CPA 管理页面（`http://<cpa-host>:8317/management.html`）时勾选“记住密码”，然后在菜单中打开 **Quota Router**。也可以直接访问 `http://<cpa-host>:8317/v0/resource/plugins/kpatdev-quota-router/index.html`。
 
-管理面板支持简体中文和英文，默认为简体中文。在侧边栏底部或登录页切换语言，所选语言保存在当前浏览器中。
+管理面板沿用 CPA 的登录状态，不单独要求输入密钥。以下情况无法自动登录，面板会给出提示：
+- 登录 CPA 时未勾选“记住密码”，或已在 CPA 中退出登录。
+- 管理密钥已更换。请在 CPA 管理页面重新登录。
+- 两个页面的地址不同，例如一个使用 `localhost`，另一个使用 IP 地址。
+
+管理面板支持简体中文和英文，默认为简体中文。在侧边栏底部切换语言，所选语言保存在当前浏览器中。
 
 | 页面 | 内容 |
 |---|---|
@@ -232,7 +237,7 @@ CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁�
 
 - **机密信息不会离开插件。** OAuth 令牌、刷新令牌、授权请求头、API 密钥、凭据文件、请求正文和提示词文本不会出现在管理面板响应、日志、导出内容或状态文件中。插件测试套件使用模拟机密检查所有管理路由和状态文件。
 - **标识符最小化。** 会话 ID 仅以（客户端密钥作用域、会话 ID）的 SHA-256 截断哈希形式存储。账号 ID 是凭据文件名，通常包含邮箱地址。管理面板以缩略形式显示账号 ID（`claude-w•••@•••.example.json`），设置 `account_alias` 后显示别名。导出内容使用不透明标识代替账号 ID。管理 API 的响应包含完整 ID，因为刷新等操作需要使用。
-- **管理密钥。** 管理面板仅在内存中保存密钥，不写入 `localStorage`、`sessionStorage`、Cookie 或 URL。收到 401 响应时清除密钥。
+- **管理密钥。** 管理面板读取 CPA 管理页面在“记住密码”后保存于浏览器 `localStorage` 的密钥，仅用于访问同一 CPA 的管理 API。面板自身不另外保存密钥，也不将其写入 URL。CPA 对该密钥只做混淆，不加密，请勿在公用设备上勾选“记住密码”。
 - **静态资源不含数据**，并使用严格的 CSP（`default-src 'self'`，无内联脚本、无第三方来源、无统计分析）。
 - **额度轮询**依次使用账号代理、环境变量代理和直连，不跟随重定向。设置了 `base_url` 的凭据不参与轮询。全局代理的限制见[配置](#配置)。
 - **修改类路由**要求使用 JSON，请求正文上限为 64 KiB。具有破坏性的清除会话操作需要提供明确的确认字符串。
@@ -273,7 +278,7 @@ make native-test  # Linux：通过插件 C ABI 加载动态库
 make host-test    # 使用本地 TLS 测试服务运行官方 CPA 和插件
 make zip          # dist/release/kpatdev-quota-router_<version>_<target>.zip
 make load-test    # 将 ZIP 加载到官方 CPA；TARGET 必须与本机一致
-make demo         # 在 :18318 运行 CPA、插件、模拟账号和模拟流量（密钥：demo-management-key）
+make demo         # 在 :18318 运行 CPA、插件、模拟账号和模拟流量（管理密钥：demo-management-key）
 cd web && pnpm test                          # 管理面板单元测试
 cd web && pnpm a11y                          # 基于 make demo 对所有页面进行 axe WCAG 2.1 AA 检查
 python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化测试
@@ -282,6 +287,7 @@ python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化�
 - 构建和测试目标支持 `TARGET` 参数：`linux_amd64`（默认）、`linux_arm64`、`darwin_amd64`、`darwin_arm64` 或 `windows_amd64`。Linux 和 Windows 版本在固定版本的 Docker 镜像中构建；macOS 版本需要在 macOS 主机上构建。`CPA_VERSION` 指定主机测试下载的 CPA 版本（默认 8.0.27），下载后会校验其校验和。
 - 如果主机的模型目录不再包含 `gpt-5.5`，使用 `make host-test CPA_VERSION=8.1.25 CPA_TEST_CODEX_MODEL=gpt-6.3-astra` 指定受支持的 Codex 模型。默认值仍为 `gpt-5.5`。
 - 所有集成测试均使用模拟凭据和本地 TLS 测试服务，并禁用网络，不会访问真实的服务商。`make demo` 和管理面板截图（`cd web && node scripts/screenshots.mjs`）使用相同的测试服务。
+- 使用 `VITE_MANAGEMENT_KEY=demo-management-key pnpm dev` 启动前端开发服务器。开发服务器的地址与 CPA 不同，无法读取 CPA 的登录状态，因此通过该变量提供密钥；正式构建不包含此变量。
 - 管理面板的界面文字以英文原文为键，中文译文位于 `web/src/locales/zh-CN.ts`，设置项说明的译文位于 `internal/config/zh-CN.json`。缺少译文时测试失败，界面显示英文原文。
 - 设计文档：[规格说明](docs/spec/quota-session-scheduler.md)、[架构](docs/architecture.md)、[架构决策记录](docs/adr)、[术语表](GLOSSARY.md)。
 

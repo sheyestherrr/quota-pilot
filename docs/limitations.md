@@ -47,7 +47,7 @@ Known limits of kpatdev-quota-router 1.1.1, grouped by cause. Each item says wha
 
 ## Dashboard
 
-- **The management key is entered per tab** and held in memory only. Reloading the page asks for it again. This is deliberate: the key is never written to browser storage.
+- **The dashboard depends on CPA's remembered sign-in.** It has no key input of its own. It needs CPA's management page (`disable-control-panel: false`) signed in with "Remember password" in the same browser and under the same address. The storage format belongs to that page and is not a public interface, so a CPA panel update can require a plugin update.
 - **Account IDs appear in management API responses** because actions such as refresh need them. The UI displays them shortened, or uses your `account_alias`; exports replace them with opaque handles. Anyone with the management key can see full IDs.
 - **Data is polled**, not pushed: every 5 s for activity, 10 s for the overview, accounts, and sessions, 30 s for usage. The UI can be that far behind.
 - **Tested in Chromium only** (desktop and mobile emulation). Other evergreen browsers are expected to work but were not tested.

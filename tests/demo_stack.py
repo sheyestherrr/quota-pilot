@@ -4,6 +4,8 @@ For dashboard development and screenshots only. Uses synthetic credentials,
 synthetic keys, and local TLS fixtures; never contacts real providers.
 
     make demo            # serves http://127.0.0.1:18318 (management key: demo-management-key)
+
+The dashboard uses the sign-in of CPA's management page, which CPA downloads on first use.
 """
 
 import json
@@ -76,7 +78,7 @@ api-keys: [{hs.CLIENT_KEY}]
 remote-management:
   allow-remote: true
   secret-key: {hs.MGMT_KEY}
-  disable-control-panel: true
+  disable-control-panel: false
 routing:
   strategy: fill-first
 request-retry: 3
@@ -98,7 +100,7 @@ plugins:
     host = hs.Host(binary, root, cert)
     host.start()
     host.wait(lambda: len(json.loads(host.request(hs.API + "/accounts"))["accounts"]) == len(quotas), "accounts", timeout=60)
-    print("demo ready on :18318 — management key:", hs.MGMT_KEY, flush=True)
+    print("demo ready. Sign in at http://127.0.0.1:18318/management.html with \"Remember password\" selected, then open Quota Router. Management key:", hs.MGMT_KEY, flush=True)
 
     sessions = [f"demo-{i}" for i in range(9)]
     rnd = random.Random(7)

@@ -2,6 +2,7 @@
 // Usage: node scripts/a11y.mjs   — exits non-zero on any violation.
 import { chromium } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
+import { signIn } from "./signin.mjs";
 
 const base = process.env.QR_URL ?? "http://127.0.0.1:18318/v0/resource/plugins/kpatdev-quota-router/index.html";
 const key = process.env.QR_KEY ?? "demo-management-key";
@@ -16,10 +17,11 @@ for (const theme of ["dark", "light"]) {
     await ctx.addInitScript((t) => localStorage.setItem("qr-theme", t), theme);
     const page = await ctx.newPage();
     await page.goto(base);
-    const login = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-    failures += report(`login ${vpName}/${theme}`, login.violations);
-    await page.fill("#key", key);
-    await page.click("button[type=submit]");
+    await page.waitForSelector(".notice [role=alert]");
+    const notice = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    failures += report(`signed out ${vpName}/${theme}`, notice.violations);
+    await signIn(ctx, key);
+    await page.reload();
     await page.waitForSelector(".sidebar");
     for (const p of pages) {
       await page.evaluate((r) => (location.hash = `/${r}`), p);
