@@ -33,9 +33,10 @@
   --critical: #e5534b;
   --critical-soft: rgba(229, 83, 75, 0.14);
   --info: #6ea4f7;
-  --good-text: var(--good);
+  /* Lighter tones for text, WCAG AA on tinted pills and selected rows. */
+  --good-text: #38bd74;
   --warning-text: var(--warning);
-  --critical-text: var(--critical);
+  --critical-text: #ef7a73;
   --accent-text: var(--accent);
   --muted-soft: rgba(140, 150, 165, 0.12);
   --track: #22262c;
@@ -257,7 +258,7 @@ a { color: var(--accent); }
 :lang(zh-CN) .grid th { text-transform: none; }
 /* Chinese durations are wider than the meter columns. */
 :lang(zh-CN) .meter-sub { white-space: normal; text-wrap: balance; }
-.meter.empty .meter-value { color: var(--text-3); font-weight: 500; }
+.meter.missing .meter-value { color: var(--text-3); font-weight: 500; }
 
 /* ---------- Tables ---------- */
 .table-wrap { overflow-x: auto; }
@@ -353,7 +354,7 @@ table.grid { width: 100%; border-collapse: collapse; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { font-size: 12px; font-weight: 600; color: var(--text-2); }
 .hint { font-size: 11.5px; color: var(--text-3); }
-.error-text { color: var(--critical); font-size: 12px; }
+.error-text { color: var(--critical-text); font-size: 12px; }
 
 /* ---------- Settings ---------- */
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }

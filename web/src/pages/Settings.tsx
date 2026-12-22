@@ -281,7 +281,7 @@ function Simulator({ draftStrategy, current }: { draftStrategy: string; current:
                     <span className="faint mono">{clock(d.at)}</span>
                     <span>
                       <span className="muted">{t("{outcome}:", { outcome: outcomeName(d.outcome) })}</span> {d.auth_id ? name(d.auth_id) : <span className="faint">{reason(d.cause)}</span>}
-                      {actual && !same && <> → <span style={{ color: "var(--warning)" }}>{t("served by {account}", { account: name(actual) })}</span></>}
+                      {actual && !same && <> → <span style={{ color: "var(--warning-text)" }}>{t("served by {account}", { account: name(actual) })}</span></>}
                       {!d.applied && d.auth_id && <span className="faint">{t(" (proposed)")}</span>}
                     </span>
                   </li>

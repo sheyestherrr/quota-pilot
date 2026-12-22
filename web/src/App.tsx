@@ -225,7 +225,7 @@ function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: (
           )}
           <span className="spacer" />
           <span className="faint nowrap hide-sm" aria-live="polite">
-            {overview.error ? <span style={{ color: "var(--critical)" }}>{t("Update failed")}</span> : overview.updatedAt ? t("Updated {time}", { time: relative(new Date(overview.updatedAt).toISOString(), now) }) : t("Loading…")}
+            {overview.error ? <span style={{ color: "var(--critical-text)" }}>{t("Update failed")}</span> : overview.updatedAt ? t("Updated {time}", { time: relative(new Date(overview.updatedAt).toISOString(), now) }) : t("Loading…")}
           </span>
           <button className="btn icon" aria-label={t("Reload data")} onClick={() => void overview.reload()} disabled={overview.loading}>
             <IconRefresh />

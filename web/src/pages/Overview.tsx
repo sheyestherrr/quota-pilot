@@ -87,8 +87,8 @@ function Stats({ ov, now }: { ov: Overview; now: number }) {
         <div className="stat-label"><ProviderMark provider={p} />{t("{provider} accounts", { provider: providerName(p) })}</div>
         <div className="stat-value">{s.total}<small>{t("{n} eligible", { n: s.eligible })}</small></div>
         <div className="stat-foot">
-          {s.exhausted > 0 ? <span style={{ color: "var(--critical)" }}>{t("{n} exhausted", { n: s.exhausted })}</span> : t("none exhausted")}
-          {s.blocked > 0 && <> · <span style={{ color: "var(--critical)" }}>{t("{n} blocked", { n: s.blocked })}</span></>}
+          {s.exhausted > 0 ? <span style={{ color: "var(--critical-text)" }}>{t("{n} exhausted", { n: s.exhausted })}</span> : t("none exhausted")}
+          {s.blocked > 0 && <> · <span style={{ color: "var(--critical-text)" }}>{t("{n} blocked", { n: s.blocked })}</span></>}
         </div>
       </div>
     );

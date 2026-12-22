@@ -118,15 +118,15 @@ export function AccountTable({
                 )}
                 <td data-label={t("Next reset")} className="nowrap">
                   <div className="num">{a.next_reset ? until(a.next_reset, now) : "—"}</div>
-                  <div className="faint num" style={{ fontSize: 11.5 }}>{absolute(a.next_reset)}{a.expiring_soon && <span style={{ color: "var(--warning)" }}> · {t("use soon")}</span>}</div>
+                  <div className="faint num" style={{ fontSize: 11.5 }}>{absolute(a.next_reset)}{a.expiring_soon && <span style={{ color: "var(--warning-text)" }}> · {t("use soon")}</span>}</div>
                 </td>
                 <td data-label={t("Sessions")} className="right num">{a.active_sessions}</td>
                 <td data-label={t("Status")}>
                   <RoutingPill a={a} />
                   {a.routing !== "eligible" && a.routing_reason && <div className="faint" style={{ fontSize: 11, marginTop: 3, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{reason(a.routing_reason)}</div>}
-                  {a.poll_error && <div title={a.poll_error} style={{ color: "var(--critical)", fontSize: 11, marginTop: 3 }}>{t("Poll failing: {error}", { error: a.poll_error })}</div>}
+                  {a.poll_error && <div title={a.poll_error} style={{ color: "var(--critical-text)", fontSize: 11, marginTop: 3 }}>{t("Poll failing: {error}", { error: a.poll_error })}</div>}
                 </td>
-                <td data-label={t("Refreshed")} className="nowrap faint hide-md">{refreshed && relative(refreshed, now)}{a.poll_error ? <span title={a.poll_error} style={{ color: "var(--critical)" }}>{refreshed ? " · " : ""}{t("failed")}</span> : !refreshed && t("never")}</td>
+                <td data-label={t("Refreshed")} className="nowrap faint hide-md">{refreshed && relative(refreshed, now)}{a.poll_error ? <span title={a.poll_error} style={{ color: "var(--critical-text)" }}>{refreshed ? " · " : ""}{t("failed")}</span> : !refreshed && t("never")}</td>
                 {onRefresh && (
                   <td data-label="" className="right">
                     <button

@@ -109,7 +109,7 @@ function ProviderUsage({ u, p }: { u: Usage; p: Provider }) {
                   <tr key={id}>
                     <td>{name}</td>
                     <td className="right num">{compact(c.requests)}</td>
-                    <td className="right num" style={{ color: c.failures ? "var(--critical)" : undefined }}>{compact(c.failures)}</td>
+                    <td className="right num" style={{ color: c.failures ? "var(--critical-text)" : undefined }}>{compact(c.failures)}</td>
                     <td className="right num">{compact(c.input_tokens)}</td>
                     <td className="right num">{compact(c.output_tokens)}</td>
                     <td className="right num hide-sm">{compact(c.cache_read_tokens)}</td>

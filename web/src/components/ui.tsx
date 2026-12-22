@@ -52,7 +52,7 @@ function limitedText(a: Account) {
 export function QuotaMeter({ w, label, now, compact }: { w: QuotaWindow | undefined; label: string; now: number; compact?: boolean }) {
   if (!w) {
     return (
-      <div className="meter empty">
+      <div className="meter missing">
         <span className="meter-label">{label}</span>
         <span className="meter-value">—</span>
         <div className="meter-track" />

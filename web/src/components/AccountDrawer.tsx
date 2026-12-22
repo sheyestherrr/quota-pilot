@@ -83,7 +83,7 @@ export function AccountDrawer({ a, now, onClose, onChanged }: { a: Account; now:
                   {t("{percent} used", { percent: pct(w.used_percent) })} · {w.resets_at ? absolute(w.resets_at) : t("no reset reported")}
                   <br />
                   {w.source === "passive" ? t("From live response headers {time}", { time: relative(w.observed_at, now) }) : t("From quota endpoint {time}", { time: relative(w.observed_at, now) })}
-                  {w.stale && <span style={{ color: "var(--warning)" }}> · {t("stale")}</span>}
+                  {w.stale && <span style={{ color: "var(--warning-text)" }}> · {t("stale")}</span>}
                 </div>
                 <BurnLine e={a.burn?.[w.key]} w={w} now={now} />
               </div>
@@ -117,8 +117,8 @@ export function AccountDrawer({ a, now, onClose, onChanged }: { a: Account; now:
           <dd>{relative(h.last_success_at, now)}</dd>
           <dt>{t("Last failure")}</dt>
           <dd>{h.last_failure_at ? `${relative(h.last_failure_at, now)} · HTTP ${h.last_failure_status ?? t("error")}` : "—"}</dd>
-          {h.auth_failed && (<><dt>{t("Login")}</dt><dd style={{ color: "var(--critical)" }}>{t("Rejected by provider; re-login in CPA")}</dd></>)}
-          {h.auth_suspect && (<><dt>{t("Quota endpoint")}</dt><dd style={{ color: "var(--warning)" }}>{t("Rejected the token (traffic may still work)")}</dd></>)}
+          {h.auth_failed && (<><dt>{t("Login")}</dt><dd style={{ color: "var(--critical-text)" }}>{t("Rejected by provider; re-login in CPA")}</dd></>)}
+          {h.auth_suspect && (<><dt>{t("Quota endpoint")}</dt><dd style={{ color: "var(--warning-text)" }}>{t("Rejected the token (traffic may still work)")}</dd></>)}
           {h.rate_limited_until && (<><dt>{t("Rate limited")}</dt><dd>{t("until {time}", { time: absolute(h.rate_limited_until) })}</dd></>)}
           {h.circuit_open_until && (<><dt>{t("Paused")}</dt><dd>{t("after repeated errors, until {time}", { time: absolute(h.circuit_open_until) })}</dd></>)}
           {h.blocked_models && h.blocked_models.length > 0 && (<><dt>{t("Unavailable models")}</dt><dd>{list(h.blocked_models)}</dd></>)}

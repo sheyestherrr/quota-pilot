@@ -226,7 +226,7 @@ export function ActivityPage({ provider, search, now }: PageProps) {
                       {x.result ? (
                         <>
                           {name(x.result.auth_id)}{" "}
-                          <span style={x.result.failed ? { color: "var(--critical)" } : undefined}>
+                          <span style={x.result.failed ? { color: "var(--critical-text)" } : undefined}>
                             {x.result.failed ? `HTTP ${x.result.status}` : t("OK")}
                           </span>
                         </>
@@ -334,9 +334,9 @@ export function ActivityPage({ provider, search, now }: PageProps) {
                     <dt>{t("Account")}</dt>
                     <dd>{dname(d.result.auth_id)}</dd>
                     <dt>{t("HTTP status")}</dt>
-                    <dd className="num" style={d.result.failed ? { color: "var(--critical)" } : undefined}>{d.result.status}</dd>
+                    <dd className="num" style={d.result.failed ? { color: "var(--critical-text)" } : undefined}>{d.result.status}</dd>
                     <dt>{t("Outcome @result")}</dt>
-                    <dd style={d.result.failed ? { color: "var(--critical)" } : undefined}>{d.result.failed ? t("Failed") : t("Succeeded")}</dd>
+                    <dd style={d.result.failed ? { color: "var(--critical-text)" } : undefined}>{d.result.failed ? t("Failed") : t("Succeeded")}</dd>
                     <dt>{t("When")}</dt>
                     <dd>{relative(d.result.at, now)} <span className="faint">{t("({text})", { text: absolute(d.result.at) })}</span></dd>
                   </dl>
