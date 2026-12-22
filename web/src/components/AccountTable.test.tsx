@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { setLang } from "../i18n";
 import type { Account } from "../types";
 import { AccountTable } from "./AccountTable";
 
@@ -30,6 +31,7 @@ const account: Account = {
   burn: {},
 };
 
+beforeAll(() => setLang("en"));
 afterEach(() => {
   cleanup();
 });

@@ -6,6 +6,7 @@ import { IconRefresh } from "../components/icons";
 import { Empty, Seg, Skeleton } from "../components/ui";
 import { request } from "../api";
 import { toast } from "../hooks";
+import { errorText, rich, t, tn } from "../i18n";
 import { matches, refreshAccount } from "./Overview";
 
 type StatusFilter = "all" | "eligible" | "limited" | "blocked";
@@ -19,35 +20,37 @@ export function AccountsPage({ overview, reloadOverview, provider, search, now }
   async function refreshAll() {
     try {
       const r = await request<{ scheduled: number }>("/refresh", { method: "POST", body: {} });
-      toast(`Refreshing ${r.scheduled} account${r.scheduled === 1 ? "" : "s"}…`);
+      toast(tn(r.scheduled, "Refreshing {n} account…", "Refreshing {n} accounts…"));
       setTimeout(reloadOverview, 2500);
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "critical");
+      toast(errorText(e), "critical");
     }
   }
   return (
     <>
       <section className="panel">
         <div className="panel-head" style={{ flexWrap: "wrap" }}>
-          <h2>All accounts</h2>
-          <span className="sub num">{list.length} shown</span>
+          <h2>{t("All accounts")}</h2>
+          <span className="sub num">{t("{n} shown", { n: list.length })}</span>
           <span style={{ flex: 1 }} />
-          <Seg label="Status" value={status} onChange={setStatus} options={[
-            { value: "all", label: "All" },
-            { value: "eligible", label: "Eligible" },
-            { value: "limited", label: "Limited" },
-            { value: "blocked", label: "Exhausted / blocked" },
+          <Seg label={t("Status")} value={status} onChange={setStatus} options={[
+            { value: "all", label: t("All") },
+            { value: "eligible", label: t("Eligible") },
+            { value: "limited", label: t("Limited") },
+            { value: "blocked", label: t("Exhausted / blocked") },
           ]} />
-          <button className="btn sm" onClick={refreshAll}><IconRefresh /> Refresh all</button>
+          <button className="btn sm" onClick={refreshAll}><IconRefresh /> {t("Refresh all")}</button>
         </div>
         {list.length === 0 ? (
-          <Empty title="No accounts match">Change the provider, status, or search filters.</Empty>
+          <Empty title={t("No accounts match")}>{t("Change the provider, status, or search filters.")}</Empty>
         ) : (
           <AccountTable accounts={list} now={now} onOpen={(a) => setOpen(a.id)} onRefresh={(a) => refreshAccount(a, reloadOverview)} selected={open} initialSort={{ key: "reset", dir: "asc" }} />
         )}
       </section>
       <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-        Bars show capacity <strong>remaining</strong>. A striped bar means the data is stale or its reset time has passed and fresh data has not arrived yet. A yellow edge marks accounts whose usable quota resets within 24 hours.
+        {rich("Bars show capacity {remaining}. A striped bar means the data is stale or its reset time has passed and fresh data has not arrived yet. A yellow edge marks accounts whose usable quota resets within 24 hours.", {
+          remaining: <strong>{t("remaining")}</strong>,
+        })}
       </p>
       {opened && <AccountDrawer a={opened} now={now} onClose={() => setOpen(undefined)} onChanged={reloadOverview} />}
     </>

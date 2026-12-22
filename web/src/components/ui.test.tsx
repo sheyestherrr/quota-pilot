@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { setLang } from "../i18n";
 import { QuotaMeter } from "./ui";
 import type { QuotaWindow } from "../types";
 
@@ -20,6 +21,7 @@ function makeWindow(overrides: Partial<QuotaWindow> = {}): QuotaWindow {
   };
 }
 
+beforeAll(() => setLang("en"));
 afterEach(() => {
   cleanup();
 });

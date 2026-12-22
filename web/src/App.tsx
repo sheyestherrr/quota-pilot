@@ -1,9 +1,11 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { hasKey, onKeyChange, request, setKey } from "./api";
 import { IconAccounts, IconActivity, IconLogout, IconMenu, IconMoon, IconOverview, IconRefresh, IconSearch, IconSessions, IconSettings, IconSun, IconUsage, Logo } from "./components/icons";
+import { LanguageSwitch } from "./components/LanguageSwitch";
 import { Banner, Pill, Seg } from "./components/ui";
 import { relative } from "./format";
 import { useNow, usePoll, useToasts } from "./hooks";
+import { errorText, getLang, msg, onLangChange, rich, t } from "./i18n";
 import { AccountsPage } from "./pages/Accounts";
 import { ActivityPage } from "./pages/Activity";
 import { OverviewPage } from "./pages/Overview";
@@ -24,12 +26,12 @@ export interface PageProps {
 
 type Route = "overview" | "accounts" | "sessions" | "activity" | "usage" | "settings";
 const routes: { id: Route; label: string; icon: () => ReactNode; group: string; filters: boolean }[] = [
-  { id: "overview", label: "Overview", icon: IconOverview, group: "Monitor", filters: true },
-  { id: "accounts", label: "Accounts & Quotas", icon: IconAccounts, group: "Monitor", filters: true },
-  { id: "sessions", label: "Sessions", icon: IconSessions, group: "Monitor", filters: true },
-  { id: "activity", label: "Activity", icon: IconActivity, group: "Analyze", filters: true },
-  { id: "usage", label: "Usage", icon: IconUsage, group: "Analyze", filters: false },
-  { id: "settings", label: "Settings", icon: IconSettings, group: "Configure", filters: false },
+  { id: "overview", label: msg("Overview"), icon: IconOverview, group: msg("Monitor"), filters: true },
+  { id: "accounts", label: msg("Accounts & Quotas"), icon: IconAccounts, group: msg("Monitor"), filters: true },
+  { id: "sessions", label: msg("Sessions"), icon: IconSessions, group: msg("Monitor"), filters: true },
+  { id: "activity", label: msg("Activity"), icon: IconActivity, group: msg("Analyze"), filters: true },
+  { id: "usage", label: msg("Usage"), icon: IconUsage, group: msg("Analyze"), filters: false },
+  { id: "settings", label: msg("Settings"), icon: IconSettings, group: msg("Configure"), filters: false },
 ];
 
 function currentRoute(): Route {
@@ -60,6 +62,8 @@ function initialTheme(): "dark" | "light" {
 
 export function App() {
   const authed = useSyncExternalStore(onKeyChange, hasKey);
+  // Re-renders the whole tree when the language changes; nothing below is memoized.
+  useSyncExternalStore(onLangChange, getLang);
   const [theme, setTheme] = useState(initialTheme);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -104,17 +108,19 @@ function Login() {
           <span className="brand-mark"><Logo /></span>
           <div>
             <div className="brand-name">Quota Router</div>
-            <div className="brand-sub">CLIProxyAPI plugin</div>
+            <div className="brand-sub">{t("CLIProxyAPI plugin")}</div>
           </div>
+          <span className="spacer" />
+          <LanguageSwitch />
         </div>
-        <h1>Connect with your management key</h1>
+        <h1>{t("Connect with your management key")}</h1>
         <div className="field">
-          <label htmlFor="key">Management key</label>
+          <label htmlFor="key">{t("Management key")}</label>
           <input id="key" className="input" type="password" autoComplete="off" spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)} autoFocus required />
-          <span className="hint">The same key as CLIProxyAPI's management panel. It stays in this tab's memory and is forgotten when you close or reload it.</span>
+          <span className="hint">{t("The same key as CLIProxyAPI's management panel. It stays in this tab's memory and is forgotten when you close or reload it.")}</span>
         </div>
-        {error && <div className="error-text" role="alert">{error}</div>}
-        <button className="btn primary" type="submit" disabled={busy || !value.trim()}>{busy ? "Checking…" : "Connect"}</button>
+        {error && <div className="error-text" role="alert">{t(error)}</div>}
+        <button className="btn primary" type="submit" disabled={busy || !value.trim()}>{busy ? t("Checking…") : t("Connect")}</button>
       </form>
     </main>
   );
@@ -130,9 +136,10 @@ function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: (
   const meta = routes.find((r) => r.id === route)!;
   const ov = overview.data;
   useEffect(() => setNavOpen(false), [route]);
+  const pageTitle = t(meta.label);
   useEffect(() => {
-    document.title = `${meta.label} · Quota Router`;
-  }, [meta.label]);
+    document.title = `${pageTitle} · Quota Router`;
+  }, [pageTitle]);
 
   const groups = [...new Set(routes.map((r) => r.group))];
   const sessions = ov ? ov.summary.claude.active_sessions + ov.summary.codex.active_sessions : undefined;
@@ -140,21 +147,21 @@ function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: (
 
   return (
     <div className={`shell ${navOpen ? "nav-open" : ""}`}>
-      <nav className="sidebar" aria-label="Main">
+      <nav className="sidebar" aria-label={t("Main")}>
         <div className="brand">
           <span className="brand-mark"><Logo /></span>
           <div>
             <div className="brand-name">Quota Router</div>
-            <div className="brand-sub">CLIProxyAPI plugin{ov ? ` · v${ov.plugin.version}` : ""}</div>
+            <div className="brand-sub">{t("CLIProxyAPI plugin")}{ov ? ` · v${ov.plugin.version}` : ""}</div>
           </div>
         </div>
         {groups.map((g) => (
           <div className="nav-group" key={g}>
-            <div className="nav-label">{g}</div>
+            <div className="nav-label">{t(g)}</div>
             {routes.filter((r) => r.group === g).map((r) => (
               <a key={r.id} href={`#/${r.id}`} className="nav-item" aria-current={route === r.id ? "page" : undefined}>
                 <r.icon />
-                {r.label}
+                {t(r.label)}
                 {r.id === "sessions" && sessions !== undefined && <span className="nav-badge num">{sessions}</span>}
                 {r.id === "accounts" && ov && <span className="nav-badge num">{ov.summary.claude.total + ov.summary.codex.total}</span>}
               </a>
@@ -163,26 +170,30 @@ function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: (
         ))}
         <div className="sidebar-foot">
           <div className="foot-row">
-            <span>Routing</span>
-            {ov ? <Pill tone={ov.mode === "active" ? "good" : "info"}>{ov.mode === "active" ? "Active" : "Shadow"}</Pill> : <span className="faint">—</span>}
+            <span>{t("Routing")}</span>
+            {ov ? <Pill tone={ov.mode === "active" ? "good" : "info"}>{ov.mode === "active" ? t("Active") : t("Shadow")}</Pill> : <span className="faint">—</span>}
           </div>
           <div className="foot-row">
-            <span>Plugin</span>
+            <span>{t("Plugin")}</span>
             {ov ? (
               <Pill tone={healthy ? "good" : "critical"}>
                 <span className={`dot ${healthy ? "good" : "critical"}`} />
-                {healthy ? "Healthy" : "Degraded"}
+                {healthy ? t("Healthy") : t("Degraded")}
               </Pill>
             ) : (
               <span className="faint">—</span>
             )}
           </div>
           <div className="foot-row">
-            <button className="btn sm ghost" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
-              {theme === "dark" ? <IconSun /> : <IconMoon />} {theme === "dark" ? "Light" : "Dark"}
+            <span>{t("Language")}</span>
+            <LanguageSwitch />
+          </div>
+          <div className="foot-row">
+            <button className="btn sm ghost" onClick={toggleTheme} aria-label={theme === "dark" ? t("Switch to light theme") : t("Switch to dark theme")}>
+              {theme === "dark" ? <IconSun /> : <IconMoon />} {theme === "dark" ? t("Light") : t("Dark")}
             </button>
-            <button className="btn sm ghost" onClick={() => setKey("")} aria-label="Sign out and forget the management key">
-              <IconLogout /> Sign out
+            <button className="btn sm ghost" onClick={() => setKey("")} aria-label={t("Sign out and forget the management key")}>
+              <IconLogout /> {t("Sign out")}
             </button>
           </div>
         </div>
@@ -190,50 +201,57 @@ function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: (
       {navOpen && <div className="overlay" style={{ zIndex: 45 }} onClick={() => setNavOpen(false)} />}
       <div className="main">
         <header className="topbar">
-          <button className="btn icon ghost menu-btn" aria-label="Open navigation" onClick={() => setNavOpen(true)}>
+          <button className="btn icon ghost menu-btn" aria-label={t("Open navigation")} onClick={() => setNavOpen(true)}>
             <IconMenu />
           </button>
-          <h1>{meta.label}</h1>
+          <h1>{pageTitle}</h1>
           {meta.filters && (
             <>
               <Seg
-                label="Provider"
+                label={t("Provider")}
                 value={provider}
                 onChange={setProvider}
                 options={[
-                  { value: "all", label: "All" },
+                  { value: "all", label: t("All") },
                   { value: "claude", label: "Claude" },
                   { value: "codex", label: "Codex" },
                 ]}
               />
               <div className="search">
                 <IconSearch />
-                <input className="input" type="search" placeholder="Search accounts, models…" aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <input className="input" type="search" placeholder={t("Search accounts, models…")} aria-label={t("Search")} value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
             </>
           )}
           <span className="spacer" />
           <span className="faint nowrap hide-sm" aria-live="polite">
-            {overview.error ? <span style={{ color: "var(--critical)" }}>Update failed</span> : overview.updatedAt ? `Updated ${relative(new Date(overview.updatedAt).toISOString(), now)}` : "Loading…"}
+            {overview.error ? <span style={{ color: "var(--critical)" }}>{t("Update failed")}</span> : overview.updatedAt ? t("Updated {time}", { time: relative(new Date(overview.updatedAt).toISOString(), now) }) : t("Loading…")}
           </span>
-          <button className="btn icon" aria-label="Reload data" onClick={() => void overview.reload()} disabled={overview.loading}>
+          <button className="btn icon" aria-label={t("Reload data")} onClick={() => void overview.reload()} disabled={overview.loading}>
             <IconRefresh />
           </button>
         </header>
         <main className="content" id="main">
           {overview.error && overview.error.status !== 401 && (
             <Banner tone="critical">
-              {overview.error.message} Showing the last data received{overview.updatedAt ? ` (${relative(new Date(overview.updatedAt).toISOString(), now)})` : ""}.
+              {overview.updatedAt
+                ? t("{message} Showing the last data received ({time}).", { message: errorText(overview.error), time: relative(new Date(overview.updatedAt).toISOString(), now) })
+                : t("{message} Showing the last data received.", { message: errorText(overview.error) })}
             </Banner>
           )}
           {ov && ov.mode === "shadow" && route !== "settings" && (
             <Banner tone="info">
-              Shadow mode: decisions are recorded but CLIProxyAPI still chooses accounts. Switch to active in <a href="#/settings">Settings</a> when the proposed routing looks right.
+              {rich("Shadow mode: decisions are recorded but CLIProxyAPI still chooses accounts. Switch to active in {settings} when the proposed routing looks right.", {
+                settings: <a href="#/settings">{t("Settings")}</a>,
+              })}
             </Banner>
           )}
           {ov && (!ov.plugin.state_writable || ov.plugin.last_save_error) && (
             <Banner tone="warning">
-              Session bindings are not being saved ({ov.plugin.state_reason || ov.plugin.last_save_error}). They will not survive a restart. Check <code>state_dir</code> and that only one proxy uses it.
+              {rich("Session bindings are not being saved ({reason}). They will not survive a restart. Check {setting} and that only one proxy uses it.", {
+                reason: ov.plugin.state_reason || ov.plugin.last_save_error,
+                setting: <code>state_dir</code>,
+              })}
             </Banner>
           )}
           <Page route={route} props={{ overview: ov, reloadOverview: overview.reload, provider, search, now }} />

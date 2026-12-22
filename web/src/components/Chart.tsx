@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { compact } from "../format";
+import { locale, t } from "../i18n";
 
 export interface Series {
   key: string;
@@ -52,8 +53,8 @@ export function TimeChart({ times, series, kind, format = compact, title }: { ti
   const tf = (iso: string) => {
     const d = new Date(iso);
     return n > 30 && times.length > 0 && Date.parse(times[n - 1]) - Date.parse(times[0]) > 36 * 3600e3
-      ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" })
-      : d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+      ? d.toLocaleDateString(locale(), { month: "short", day: "numeric" })
+      : d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
   };
 
   function onMove(e: React.MouseEvent<SVGRectElement>) {
@@ -64,7 +65,7 @@ export function TimeChart({ times, series, kind, format = compact, title }: { ti
 
   return (
     <div className="chart" ref={ref}>
-      <svg width={width} height={H} role="img" aria-label={`${title}. ${empty ? "No data in this range." : `Peak ${format(Math.max(...totals))}.`}`}>
+      <svg width={width} height={H} role="img" aria-label={empty ? t("{title}. No data in this range.", { title }) : t("{title}. Peak {value}.", { title, value: format(Math.max(...totals)) })}>
         {ticks.map((t) => (
           <g key={t}>
             <line className="gridline" x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} />
@@ -101,10 +102,10 @@ export function TimeChart({ times, series, kind, format = compact, title }: { ti
         )}
         <rect x={PAD.left} y={PAD.top} width={innerW} height={innerH} fill="transparent" onMouseMove={onMove} onMouseLeave={() => setHover(undefined)} />
       </svg>
-      {empty && <div className="faint" style={{ position: "absolute", top: 60, width: "100%", textAlign: "center", fontSize: 12 }}>No requests in this range</div>}
+      {empty && <div className="faint" style={{ position: "absolute", top: 60, width: "100%", textAlign: "center", fontSize: 12 }}>{t("No data in this range")}</div>}
       {hover !== undefined && !empty && (
         <div className="chart-tip" style={{ left: Math.min(width - 170, Math.max(0, x(hover) + 10)), top: 8 }}>
-          <div className="faint" style={{ marginBottom: 3 }}>{new Date(times[hover]).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
+          <div className="faint" style={{ marginBottom: 3 }}>{new Date(times[hover]).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
           {series.map((s) => (
             <div className="row" key={s.key}>
               <i style={{ width: 8, height: 8, borderRadius: 2, background: s.color, display: "inline-block" }} />

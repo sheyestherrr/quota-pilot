@@ -2,20 +2,21 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import type { PageProps } from "../App";
 import { request } from "../api";
 import { Drawer, Empty, Pill, ProviderMark, providerName, Seg, Skeleton } from "../components/ui";
-import { absolute, clock, outcomeLabel, policyLabel, reason, relative } from "../format";
+import { absolute, clock, outcomeName, policyName, rankReason, reason, relative } from "../format";
 import { usePoll } from "../hooks";
+import { msg, t } from "../i18n";
 import type { Decision } from "../types";
 
 type Outcome = "" | "new_session" | "affinity" | "inherited" | "failover" | "rebind" | "delegated";
 
 const OUTCOMES: { value: Outcome; label: string }[] = [
-  { value: "", label: "All" },
-  { value: "new_session", label: "New" },
-  { value: "affinity", label: "Affinity" },
-  { value: "inherited", label: "Inherited" },
-  { value: "failover", label: "Failover" },
-  { value: "rebind", label: "Rebound" },
-  { value: "delegated", label: "Delegated" },
+  { value: "", label: msg("All") },
+  { value: "new_session", label: msg("New") },
+  { value: "affinity", label: msg("Affinity") },
+  { value: "inherited", label: msg("Inherited") },
+  { value: "failover", label: msg("Failover") },
+  { value: "rebind", label: msg("Rebound") },
+  { value: "delegated", label: msg("Delegated") },
 ];
 
 interface ActivityResponse {
@@ -54,33 +55,33 @@ function toneFor(outcome: string): "good" | "warning" | "info" | undefined {
 
 function whyText(d: Decision): string {
   if (d.cause) return reason(d.cause);
-  if (d.outcome === "affinity") return "Bound session";
-  if (d.outcome === "inherited") return "Parent session's account";
-  if (d.outcome === "new_session") return d.ranked?.[0] ? reason(d.ranked[0].reason) : "Top ranked";
+  if (d.outcome === "affinity") return t("Bound session");
+  if (d.outcome === "inherited") return t("Parent session's account");
+  if (d.outcome === "new_session") return d.ranked?.[0] ? rankReason(d.ranked[0].reason) : t("Top ranked");
   return "";
 }
 
 function outcomeSentence(d: Decision): string {
-  const why = reason(d.cause) || "no reason recorded";
+  const why = reason(d.cause) || t("no reason recorded");
   switch (d.outcome) {
     case "affinity":
-      return "Kept the session on its bound account.";
+      return t("Kept the session on its bound account.");
     case "inherited":
-      return "New subagent session inherited its parent's account.";
+      return t("New subagent session inherited its parent's account.");
     case "new_session":
-      return "New session; chose the top-ranked account and bound the session to it.";
+      return t("New session; chose the top-ranked account and bound the session to it.");
     case "no_session":
-      return "No trustworthy session ID; chose the top-ranked account without binding.";
+      return t("No trustworthy session ID; chose the top-ranked account without binding.");
     case "failover":
-      return `Bound account was unavailable for this request (${why}); served elsewhere and kept the binding.`;
+      return t("Bound account was unavailable for this request ({why}); served elsewhere and kept the binding.", { why });
     case "rebind":
-      return `Bound account became unusable (${why}); moved the session permanently.`;
+      return t("Bound account became unusable ({why}); moved the session permanently.", { why });
     case "host_pinned":
-      return "CLIProxyAPI pinned this request to one account (WebSocket continuation).";
+      return t("CLIProxyAPI pinned this request to one account (WebSocket continuation).");
     case "delegated":
-      return `The plugin did not choose: ${why}. CLIProxyAPI's built-in scheduler picked.`;
+      return t("The plugin did not choose: {why}. CLIProxyAPI's built-in scheduler picked.", { why });
     default:
-      return outcomeLabel[d.outcome] ?? d.outcome;
+      return outcomeName(d.outcome);
   }
 }
 
@@ -127,7 +128,7 @@ export function ActivityPage({ provider, search, now }: PageProps) {
   if (!feed.data) {
     return (
       <div className="panel">
-        {feed.error ? <Empty title="Could not load decisions">{feed.error.message}</Empty> : <Skeleton rows={8} />}
+        {feed.error ? <Empty title={t("Could not load decisions")}>{t(feed.error.message)}</Empty> : <Skeleton rows={8} />}
       </div>
     );
   }
@@ -135,7 +136,7 @@ export function ActivityPage({ provider, search, now }: PageProps) {
   const needle = search.trim().toLowerCase();
   const list = decisions.filter((d) => {
     if (!needle) return true;
-    const hay = [d.model, d.session ?? "", d.outcome, outcomeLabel[d.outcome] ?? "", name(d.auth_id), reason(d.cause)].join(" ").toLowerCase();
+    const hay = [d.model, d.session ?? "", d.outcome, outcomeName(d.outcome), name(d.auth_id), reason(d.cause)].join(" ").toLowerCase();
     return hay.includes(needle);
   });
 
@@ -158,32 +159,32 @@ export function ActivityPage({ provider, search, now }: PageProps) {
     <>
       <section className="panel">
         <div className="panel-head" style={{ flexWrap: "wrap" }}>
-          <h2>Routing decisions</h2>
-          <span className="sub num">{list.length} shown</span>
+          <h2>{t("Routing decisions")}</h2>
+          <span className="sub num">{t("{n} shown", { n: list.length })}</span>
           <span className="spacer" />
-          <Seg label="Outcome" value={outcome} onChange={setOutcome} options={OUTCOMES} />
+          <Seg label={t("Outcome")} value={outcome} onChange={setOutcome} options={OUTCOMES.map((o) => ({ value: o.value, label: t(o.label) }))} />
         </div>
         <p className="faint" style={{ margin: 0, padding: "8px 16px", fontSize: 12 }}>
-          Every scheduler decision for Claude and Codex requests. Results are matched to decisions by session when CLIProxyAPI reports the attempt.
+          {t("Every scheduler decision for Claude and Codex requests. Results are matched to decisions by session when CLIProxyAPI reports the attempt.")}
         </p>
         {list.length === 0 ? (
           decisions.length === 0 && !needle ? (
-            <Empty title="No decisions yet">Decisions appear as requests arrive.</Empty>
+            <Empty title={t("No decisions yet")}>{t("Decisions appear as requests arrive.")}</Empty>
           ) : (
-            <Empty title="No decisions match">Change the outcome filter, provider, or search.</Empty>
+            <Empty title={t("No decisions match")}>{t("Change the outcome filter, provider, or search.")}</Empty>
           )
         ) : (
-          <div className="table-wrap" tabIndex={0} role="region" aria-label="Routing decisions">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Routing decisions")}>
             <table className="grid stack">
-              <caption className="sr-only">Routing decisions</caption>
+              <caption className="sr-only">{t("Routing decisions")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Time</th>
-                  <th scope="col">Request</th>
-                  <th scope="col">Outcome</th>
-                  <th scope="col">Account</th>
-                  <th scope="col" className="hide-md">Why</th>
-                  <th scope="col" className="hide-sm">Result</th>
+                  <th scope="col">{t("Time")}</th>
+                  <th scope="col">{t("Request")}</th>
+                  <th scope="col">{t("Outcome")}</th>
+                  <th scope="col">{t("Account")}</th>
+                  <th scope="col" className="hide-md">{t("Why")}</th>
+                  <th scope="col" className="hide-sm">{t("Result")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -195,38 +196,38 @@ export function ActivityPage({ provider, search, now }: PageProps) {
                     onClick={() => open(x.id)}
                     onKeyDown={(e) => onRowKey(e, x.id)}
                   >
-                    <td data-label="Time" className="nowrap">
+                    <td data-label={t("Time")} className="nowrap">
                       <div className="mono num">{clock(x.at)}</div>
                       <div className="faint" style={{ fontSize: 11.5 }}>{relative(x.at, now)}</div>
                     </td>
-                    <td data-label="Request">
+                    <td data-label={t("Request")}>
                       <div className="acct">
                         <ProviderMark provider={x.provider} />
                         <div style={{ minWidth: 0 }}>
                           <div className="acct-name">{x.model}</div>
                           <div className="acct-sub">
-                            <span className="mono">{x.session ? x.session.slice(0, 8) : "no session"}</span>
-                            {x.session_kind && <span>· {x.session_kind}</span>}
+                            <span className="mono">{x.session ? x.session.slice(0, 8) : t("no session")}</span>
+                            {x.session_kind && <span>· {t(x.session_kind)}</span>}
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td data-label="Outcome">
+                    <td data-label={t("Outcome")}>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        <Pill tone={toneFor(x.outcome)}>{outcomeLabel[x.outcome] ?? x.outcome}</Pill>
-                        {!x.applied && x.outcome !== "delegated" && <Pill>shadow</Pill>}
+                        <Pill tone={toneFor(x.outcome)}>{outcomeName(x.outcome)}</Pill>
+                        {!x.applied && x.outcome !== "delegated" && <Pill>{t("shadow")}</Pill>}
                       </div>
                     </td>
-                    <td data-label="Account" className="nowrap">{x.auth_id ? name(x.auth_id) : <span className="faint">CLIProxyAPI chose</span>}</td>
-                    <td data-label="Why" className="hide-md">
+                    <td data-label={t("Account")} className="nowrap">{x.auth_id ? name(x.auth_id) : <span className="faint">{t("CLIProxyAPI chose")}</span>}</td>
+                    <td data-label={t("Why")} className="hide-md">
                       <span style={whyStyle} title={whyText(x)}>{whyText(x) || <span className="faint">—</span>}</span>
                     </td>
-                    <td data-label="Result" className="hide-sm nowrap">
+                    <td data-label={t("Result")} className="hide-sm nowrap">
                       {x.result ? (
                         <>
                           {name(x.result.auth_id)}{" "}
                           <span style={x.result.failed ? { color: "var(--critical)" } : undefined}>
-                            {x.result.failed ? `HTTP ${x.result.status}` : "OK"}
+                            {x.result.failed ? `HTTP ${x.result.status}` : t("OK")}
                           </span>
                         </>
                       ) : (
@@ -243,56 +244,56 @@ export function ActivityPage({ provider, search, now }: PageProps) {
 
       {selectedId !== undefined && (
         <Drawer
-          title={`Decision #${selectedId}`}
+          title={t("Decision #{id}", { id: selectedId })}
           subtitle={d ? `${absolute(d.at)} · ${providerName(d.provider)} · ${d.model}` : undefined}
           onClose={() => setSelectedId(undefined)}
         >
           {!d ? (
             fromFetch?.error ? (
-              <Empty title="Decision not available">{fromFetch.error}</Empty>
+              <Empty title={t("Decision not available")}>{t(fromFetch.error)}</Empty>
             ) : (
               <Skeleton rows={4} />
             )
           ) : (
             <>
               <section>
-                <h3 className="section-title">Outcome</h3>
+                <h3 className="section-title">{t("Outcome")}</h3>
                 <p style={{ margin: "0 0 10px" }}>{outcomeSentence(d)}</p>
                 <dl className="kv">
-                  <dt>Chosen account</dt>
-                  <dd>{d.auth_id ? dname(d.auth_id) : "CLIProxyAPI chose"}</dd>
+                  <dt>{t("Chosen account")}</dt>
+                  <dd>{d.auth_id ? dname(d.auth_id) : t("CLIProxyAPI chose")}</dd>
                   {d.bound_auth_id && (
                     <>
-                      <dt>Bound account</dt>
+                      <dt>{t("Bound account")}</dt>
                       <dd>{dname(d.bound_auth_id)}</dd>
                     </>
                   )}
-                  <dt>Policy</dt>
-                  <dd>{policyLabel[d.policy] ?? d.policy}</dd>
-                  <dt>Mode</dt>
-                  <dd>{d.applied ? "Active (applied)" : "Shadow (proposal only)"}</dd>
-                  <dt>Affinity overrode ranking</dt>
+                  <dt>{t("Policy")}</dt>
+                  <dd>{policyName(d.policy)}</dd>
+                  <dt>{t("Mode")}</dt>
+                  <dd>{d.mode !== "active" ? t("Shadow (proposal only)") : d.applied ? t("Active (applied)") : t("Active (CLIProxyAPI chose)")}</dd>
+                  <dt>{t("Affinity overrode ranking")}</dt>
                   <dd>
-                    {d.affinity_overrode_ranking ? "Yes" : "No"}
+                    {d.affinity_overrode_ranking ? t("Yes") : t("No")}
                     {d.affinity_overrode_ranking && (
                       <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>
-                        The bound account was kept even though another account ranked higher.
+                        {t("The bound account was kept even though another account ranked higher.")}
                       </div>
                     )}
                   </dd>
                   {d.fallback && (
                     <>
-                      <dt>Fallback</dt>
-                      <dd>No account had fresh quota; avoided known-unusable accounts</dd>
+                      <dt>{t("Fallback")}</dt>
+                      <dd>{t("No account had fresh quota; avoided known-unusable accounts")}</dd>
                     </>
                   )}
-                  <dt>Stream</dt>
-                  <dd>{d.stream ? "Yes" : "No"}</dd>
+                  <dt>{t("Stream")}</dt>
+                  <dd>{d.stream ? t("Yes") : t("No")}</dd>
                 </dl>
               </section>
 
               <section>
-                <h3 className="section-title">Eligible accounts (ranked)</h3>
+                <h3 className="section-title">{t("Eligible accounts (ranked)")}</h3>
                 {d.ranked && d.ranked.length > 0 ? (
                   <ol className="rank-list">
                     {d.ranked.map((r, i) => (
@@ -301,17 +302,17 @@ export function ActivityPage({ provider, search, now }: PageProps) {
                         <span className="r" style={{ fontWeight: r.auth_id === d.auth_id ? 650 : undefined }}>
                           {dname(r.auth_id)}
                         </span>
-                        <span className="faint">{reason(r.reason)}</span>
+                        <span className="faint">{rankReason(r.reason)}</span>
                       </li>
                     ))}
                   </ol>
                 ) : (
-                  <div className="faint">None had fresh quota.</div>
+                  <div className="faint">{t("None had fresh quota.")}</div>
                 )}
               </section>
 
               <section>
-                <h3 className="section-title">Skipped</h3>
+                <h3 className="section-title">{t("Skipped")}</h3>
                 {d.skipped && d.skipped.length > 0 ? (
                   <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, display: "flex", flexDirection: "column", gap: 4 }}>
                     {d.skipped.map((s, i) => (
@@ -322,25 +323,25 @@ export function ActivityPage({ provider, search, now }: PageProps) {
                     ))}
                   </ul>
                 ) : (
-                  <div className="faint">None</div>
+                  <div className="faint">{t("None")}</div>
                 )}
               </section>
 
               <section>
-                <h3 className="section-title">Observed result</h3>
+                <h3 className="section-title">{t("Observed result")}</h3>
                 {d.result ? (
                   <dl className="kv">
-                    <dt>Account</dt>
+                    <dt>{t("Account")}</dt>
                     <dd>{dname(d.result.auth_id)}</dd>
-                    <dt>HTTP status</dt>
+                    <dt>{t("HTTP status")}</dt>
                     <dd className="num" style={d.result.failed ? { color: "var(--critical)" } : undefined}>{d.result.status}</dd>
-                    <dt>Outcome</dt>
-                    <dd style={d.result.failed ? { color: "var(--critical)" } : undefined}>{d.result.failed ? "Failed" : "Succeeded"}</dd>
-                    <dt>When</dt>
-                    <dd>{relative(d.result.at, now)} <span className="faint">({absolute(d.result.at)})</span></dd>
+                    <dt>{t("Outcome @result")}</dt>
+                    <dd style={d.result.failed ? { color: "var(--critical)" } : undefined}>{d.result.failed ? t("Failed") : t("Succeeded")}</dd>
+                    <dt>{t("When")}</dt>
+                    <dd>{relative(d.result.at, now)} <span className="faint">{t("({text})", { text: absolute(d.result.at) })}</span></dd>
                   </dl>
                 ) : (
-                  <div className="faint">No usage record matched this decision yet (requests without a session cannot be matched).</div>
+                  <div className="faint">{t("No usage record matched this decision yet (requests without a session cannot be matched).")}</div>
                 )}
               </section>
             </>

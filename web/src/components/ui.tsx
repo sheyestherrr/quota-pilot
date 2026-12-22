@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { band, clampPct, pct, relative, absolute, windowName } from "../format";
+import { band, clampPct, pct, reason, relative, absolute, windowName } from "../format";
+import { rich, t, tn } from "../i18n";
 import type { Account, BurnEstimate, Provider, QuotaWindow } from "../types";
 import { IconAlert, IconChevron, IconClose, IconInfo } from "./icons";
 
@@ -23,25 +24,25 @@ export function Pill({ tone, children, title }: { tone?: "good" | "warning" | "c
 
 /** Routing state of an account, always as text plus a colored dot. */
 export function RoutingPill({ a }: { a: Account }) {
-  if (!a.present) return <Pill title="Credential no longer listed by CPA">Removed</Pill>;
-  if (a.quota_state === "exhausted") return <Pill tone="critical" title={a.routing_reason}><span className="dot critical" />Exhausted</Pill>;
-  if (a.routing === "blocked") return <Pill tone="critical" title={a.routing_reason}><span className="dot critical" />Blocked</Pill>;
-  if (a.routing === "limited") return <Pill tone="warning" title={a.routing_reason}><span className="dot warning" />{limitedText(a)}</Pill>;
-  return <Pill tone="good"><span className="dot good" />Eligible</Pill>;
+  if (!a.present) return <Pill title={t("Credential no longer listed by CPA")}>{t("Removed")}</Pill>;
+  if (a.quota_state === "exhausted") return <Pill tone="critical" title={reason(a.routing_reason)}><span className="dot critical" />{t("Exhausted")}</Pill>;
+  if (a.routing === "blocked") return <Pill tone="critical" title={reason(a.routing_reason)}><span className="dot critical" />{t("Blocked")}</Pill>;
+  if (a.routing === "limited") return <Pill tone="warning" title={reason(a.routing_reason)}><span className="dot warning" />{limitedText(a)}</Pill>;
+  return <Pill tone="good"><span className="dot good" />{t("Eligible")}</Pill>;
 }
 
 function limitedText(a: Account) {
   switch (a.quota_state) {
     case "stale":
-      return "Stale";
+      return t("Stale");
     case "unknown":
-      return "Unknown";
+      return t("Unknown");
     case "reset_pending":
-      return "Reset pending";
+      return t("Reset pending");
   }
-  if (a.routing_reason === "rate_limited") return "Rate limited";
-  if (a.routing_reason === "circuit_open") return "Paused";
-  return "Limited";
+  if (a.routing_reason === "rate_limited") return t("Rate limited");
+  if (a.routing_reason === "circuit_open") return t("Paused");
+  return t("Limited");
 }
 
 /**
@@ -55,7 +56,7 @@ export function QuotaMeter({ w, label, now, compact }: { w: QuotaWindow | undefi
         <span className="meter-label">{label}</span>
         <span className="meter-value">—</span>
         <div className="meter-track" />
-        {!compact && <span className="meter-sub">Not reported</span>}
+        {!compact && <span className="meter-sub">{t("Not reported")}</span>}
       </div>
     );
   }
@@ -63,13 +64,19 @@ export function QuotaMeter({ w, label, now, compact }: { w: QuotaWindow | undefi
   const stale = w.stale || w.reset_passed;
   const tone = w.rejected ? "critical" : band(remaining);
   const sub = w.reset_passed
-    ? "Reset passed · awaiting data"
+    ? t("Reset passed · awaiting data")
     : w.resets_at
-      ? `Resets ${relative(w.resets_at, now)}`
+      ? t("Resets {time}", { time: relative(w.resets_at, now) })
       : remaining >= 100
-        ? "No usage this window"
-        : "Reset time not reported";
-  const title = `${label}: ${pct(remaining)} remaining (${pct(w.used_percent)} used)${w.resets_at ? ` · resets ${absolute(w.resets_at)}` : ""} · ${w.source === "passive" ? "from live traffic" : "from quota poll"} ${relative(w.observed_at, now)}${w.stale ? " · stale" : ""}`;
+        ? t("No usage this window")
+        : t("Reset time not reported");
+  const observed = { time: relative(w.observed_at, now) };
+  const title = [
+    t("{label}: {remaining} remaining ({used} used)", { label, remaining: pct(remaining), used: pct(w.used_percent) }),
+    w.resets_at && t("resets {time}", { time: absolute(w.resets_at) }),
+    w.source === "passive" ? t("from live traffic {time}", observed) : t("from quota poll {time}", observed),
+    w.stale && t("stale"),
+  ].filter(Boolean).join(" · ");
   return (
     <div className={`meter ${tone} ${stale ? "stale" : ""}`} title={title}>
       <span className="meter-label">{label}</span>
@@ -77,11 +84,11 @@ export function QuotaMeter({ w, label, now, compact }: { w: QuotaWindow | undefi
       <div
         className="meter-track"
         role="meter"
-        aria-label={`${label} remaining`}
+        aria-label={t("{label} remaining", { label })}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(remaining)}
-        aria-valuetext={`${pct(remaining)} remaining${stale ? ", data stale" : ""}`}
+        aria-valuetext={stale ? t("{value} remaining, data stale", { value: pct(remaining) }) : t("{value} remaining", { value: pct(remaining) })}
       >
         <div className="meter-fill" style={{ width: `${remaining}%` }} />
       </div>
@@ -104,25 +111,31 @@ export function modelWindows(a: Account): QuotaWindow[] {
 
 export function BurnLine({ e, w, now }: { e: BurnEstimate | undefined; w: QuotaWindow; now: number }) {
   if (!e || e.status === "insufficient_data") {
-    return <div className="estimate faint">Burn rate: not enough history yet{e ? ` (${e.samples} sample${e.samples === 1 ? "" : "s"}, ${e.span_minutes}m)` : ""}</div>;
+    return (
+      <div className="estimate faint">
+        {e
+          ? tn(e.samples, "Burn rate: not enough history yet ({n} sample, {minutes}m)", "Burn rate: not enough history yet ({n} samples, {minutes}m)", { minutes: e.span_minutes })
+          : t("Burn rate: not enough history yet")}
+      </div>
+    );
   }
   if (e.status === "idle") {
     return (
       <div className="estimate">
-        Idle in the last hours{e.unused_at_reset_percent !== undefined && <> · <b>{pct(e.unused_at_reset_percent)}</b> would go unused at reset</>}
-        <span className="est-tag">estimate</span>
+        {e.unused_at_reset_percent !== undefined
+          ? rich("Idle in the last hours · {percent} would go unused at reset", { percent: <b>{pct(e.unused_at_reset_percent)}</b> })
+          : t("Idle in the last hours")}
+        <span className="est-tag">{t("estimate")}</span>
       </div>
     );
   }
+  const rate = <b>{t("{percent}/h", { percent: `${e.rate_percent_per_hour?.toFixed(1)}%` })}</b>;
   return (
     <div className="estimate">
-      Burning <b>{e.rate_percent_per_hour?.toFixed(1)}%/h</b> ·{" "}
-      {e.depletes_before_reset ? (
-        <>runs out <b>{relative(e.depletes_at, now)}</b>, before the {windowName(w.key)} reset</>
-      ) : (
-        <>lasts to reset with <b>{pct(e.unused_at_reset_percent)}</b> left</>
-      )}
-      <span className="est-tag">estimate</span>
+      {e.depletes_before_reset
+        ? rich("Burning {rate} · runs out {time}, before the {window} reset", { rate, time: <b>{relative(e.depletes_at, now)}</b>, window: windowName(w.key) })
+        : rich("Burning {rate} · lasts to reset with {percent} left", { rate, percent: <b>{pct(e.unused_at_reset_percent)}</b> })}
+      <span className="est-tag">{t("estimate")}</span>
     </div>
   );
 }
@@ -226,7 +239,7 @@ export function Drawer({ title, subtitle, onClose, children }: { title: ReactNod
             <h2 id={id}>{title}</h2>
             {subtitle && <div className="muted" style={{ marginTop: 4, fontSize: 12 }}>{subtitle}</div>}
           </div>
-          <button className="btn icon ghost" onClick={onClose} aria-label="Close">
+          <button className="btn icon ghost" onClick={onClose} aria-label={t("Close")}>
             <IconClose />
           </button>
         </div>
@@ -253,7 +266,7 @@ export function Dialog({ title, onClose, children, actions }: { title: string; o
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="panel-body" aria-busy="true" aria-label="Loading">
+    <div className="panel-body" aria-busy="true" aria-label={t("Loading")}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="skeleton" style={{ width: `${90 - i * 12}%`, margin: "10px 0" }} />
       ))}

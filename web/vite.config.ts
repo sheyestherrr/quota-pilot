@@ -17,6 +17,8 @@ export default defineConfig({
   server: {
     // `pnpm dev` talks to a CPA instance running the plugin (see scripts/demo.py).
     proxy: { "/v0": "http://127.0.0.1:18318" },
+    // zh-CN.ts imports the setting texts from internal/config.
+    fs: { allow: [".."] },
   },
   test: { environment: "jsdom" },
 } as never);

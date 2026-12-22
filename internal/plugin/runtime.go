@@ -173,7 +173,7 @@ func registration(cfg config.Config) any {
 		if f.Type == "duration" {
 			t = pluginapi.ConfigFieldTypeString
 		}
-		fields = append(fields, pluginapi.ConfigField{Name: f.Name, Type: t, EnumValues: f.Enum, Description: f.Description})
+		fields = append(fields, pluginapi.ConfigField{Name: f.Name, Type: t, EnumValues: f.Enum, Description: config.Chinese(f.Description)})
 	}
 	return struct {
 		SchemaVersion uint32             `json:"schema_version"`

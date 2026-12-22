@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { absolute, label, relative, reason } from "../format";
+import { absolute, label, relative, reason, windowLabel } from "../format";
+import { t } from "../i18n";
 import type { Account } from "../types";
 import { IconRefresh, IconStar } from "./icons";
 import { findWindow, longWindow, modelWindows, ProviderMark, QuotaMeter, RoutingPill, SortHeader, type SortDir } from "./ui";
@@ -28,7 +29,7 @@ export function AccountTable({
   onRefresh,
   selected,
   initialSort = { key: "availability", dir: "asc" },
-  regionLabel = "Accounts",
+  regionLabel = t("Accounts"),
 }: {
   accounts: Account[];
   now: number;
@@ -46,15 +47,15 @@ export function AccountTable({
       <table className="grid stack">
         <thead>
           <tr>
-            <SortHeader label="Account" k="name" sort={sort} setSort={setSort} />
-            <th scope="col" className="w-meter">5-hour</th>
-            <SortHeader label="Weekly" k="remaining" sort={sort} setSort={setSort} className="w-meter" />
-            {showModel && <th scope="col" className="w-meter hide-md">Model</th>}
-            <SortHeader label="Next reset" k="reset" sort={sort} setSort={setSort} />
-            <SortHeader label="Sessions" k="sessions" sort={sort} setSort={setSort} className="right hide-sm" />
-            <SortHeader label="Status" k="availability" sort={sort} setSort={setSort} />
-            <th scope="col" className="hide-md">Refreshed</th>
-            {onRefresh && <th scope="col"><span className="sr-only">Actions</span></th>}
+            <SortHeader label={t("Account")} k="name" sort={sort} setSort={setSort} />
+            <th scope="col" className="w-meter">{t("5-hour")}</th>
+            <SortHeader label={t("Weekly")} k="remaining" sort={sort} setSort={setSort} className="w-meter" />
+            {showModel && <th scope="col" className="w-meter hide-md">{t("Model @quota")}</th>}
+            <SortHeader label={t("Next reset")} k="reset" sort={sort} setSort={setSort} />
+            <SortHeader label={t("Sessions")} k="sessions" sort={sort} setSort={setSort} className="right hide-sm" />
+            <SortHeader label={t("Status")} k="availability" sort={sort} setSort={setSort} />
+            <th scope="col" className="hide-md">{t("Refreshed")}</th>
+            {onRefresh && <th scope="col"><span className="sr-only">{t("Actions")}</span></th>}
           </tr>
         </thead>
         <tbody>
@@ -75,7 +76,7 @@ export function AccountTable({
                   }
                 }}
                 tabIndex={0}
-                aria-label={`${label(a)}, ${a.routing}. Open details`}
+                aria-label={t("{account}, {state}. Open details", { account: label(a), state: t(a.routing) })}
               >
                 <td data-label="">
                   <div className="acct">
@@ -86,15 +87,15 @@ export function AccountTable({
                         {a.cooldown_stale && (
                           <span
                             className="pill warning"
-                            title="Quota is fresh and has remaining capacity, but CPA still holds this account in cooldown. Clear the cooldown in CPA."
-                            aria-label="Stale CPA cooldown"
+                            title={t("Quota is fresh and has remaining capacity, but CPA still holds this account in cooldown. Clear the cooldown in CPA.")}
+                            aria-label={t("Stale CPA cooldown")}
                             style={{ marginLeft: 6, verticalAlign: -1 }}
                           >
-                            CPA cooldown stale
+                            {t("CPA cooldown stale")}
                           </span>
                         )}
                         {a.preferred && (
-                          <span className="star" role="img" title="Next new session goes here" aria-label="preferred for new sessions" style={{ marginLeft: 6, verticalAlign: -1, display: "inline-flex" }}>
+                          <span className="star" role="img" title={t("Next new session goes here")} aria-label={t("preferred for new sessions")} style={{ marginLeft: 6, verticalAlign: -1, display: "inline-flex" }}>
                             <IconStar />
                           </span>
                         )}
@@ -102,36 +103,36 @@ export function AccountTable({
                       <div className="acct-sub">
                         {a.plan && <span>{a.plan}</span>}
                         {a.plan && a.rank > 0 && <span>·</span>}
-                        {a.rank > 0 && <span>#{a.rank} for new sessions</span>}
+                        {a.rank > 0 && <span>{t("#{n} for new sessions", { n: a.rank })}</span>}
                         {!a.plan && !a.rank && <span>{a.provider === "claude" ? "Claude" : "Codex"}</span>}
                       </div>
                     </div>
                   </div>
                 </td>
-                <td data-label="" className="w-meter"><QuotaMeter w={findWindow(a, "five_hour")} label="5-hour" now={now} /></td>
-                <td data-label="" className="w-meter"><QuotaMeter w={long} label={long?.kind === "monthly" ? "Monthly" : "Weekly"} now={now} /></td>
+                <td data-label="" className="w-meter"><QuotaMeter w={findWindow(a, "five_hour")} label={t("5-hour")} now={now} /></td>
+                <td data-label="" className="w-meter"><QuotaMeter w={long} label={long?.kind === "monthly" ? t("Monthly") : t("Weekly")} now={now} /></td>
                 {showModel && (
                   <td data-label="" className="w-meter hide-md">
-                    {tightest ? <QuotaMeter w={tightest} label={tightest.label + (models.length > 1 ? ` +${models.length - 1}` : "")} now={now} /> : <span className="faint">—</span>}
+                    {tightest ? <QuotaMeter w={tightest} label={windowLabel(tightest) + (models.length > 1 ? ` +${models.length - 1}` : "")} now={now} /> : <span className="faint">—</span>}
                   </td>
                 )}
-                <td data-label="Next reset" className="nowrap">
+                <td data-label={t("Next reset")} className="nowrap">
                   <div className="num">{a.next_reset ? relative(a.next_reset, now) : "—"}</div>
-                  <div className="faint num" style={{ fontSize: 11.5 }}>{absolute(a.next_reset)}{a.expiring_soon && <span style={{ color: "var(--warning)" }}> · use soon</span>}</div>
+                  <div className="faint num" style={{ fontSize: 11.5 }}>{absolute(a.next_reset)}{a.expiring_soon && <span style={{ color: "var(--warning)" }}> · {t("use soon")}</span>}</div>
                 </td>
-                <td data-label="Sessions" className="right num">{a.active_sessions}</td>
-                <td data-label="Status">
+                <td data-label={t("Sessions")} className="right num">{a.active_sessions}</td>
+                <td data-label={t("Status")}>
                   <RoutingPill a={a} />
                   {a.routing !== "eligible" && a.routing_reason && <div className="faint" style={{ fontSize: 11, marginTop: 3, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{reason(a.routing_reason)}</div>}
-                  {a.poll_error && <div title={a.poll_error} style={{ color: "var(--critical)", fontSize: 11, marginTop: 3 }}>Poll failing: {a.poll_error}</div>}
+                  {a.poll_error && <div title={a.poll_error} style={{ color: "var(--critical)", fontSize: 11, marginTop: 3 }}>{t("Poll failing: {error}", { error: a.poll_error })}</div>}
                 </td>
-                <td data-label="Refreshed" className="nowrap faint hide-md">{refreshed && relative(refreshed, now)}{a.poll_error ? <span title={a.poll_error} style={{ color: "var(--critical)" }}>{refreshed ? " · " : ""}failed</span> : !refreshed && "never"}</td>
+                <td data-label={t("Refreshed")} className="nowrap faint hide-md">{refreshed && relative(refreshed, now)}{a.poll_error ? <span title={a.poll_error} style={{ color: "var(--critical)" }}>{refreshed ? " · " : ""}{t("failed")}</span> : !refreshed && t("never")}</td>
                 {onRefresh && (
                   <td data-label="" className="right">
                     <button
                       className="btn icon sm ghost"
-                      aria-label={`Refresh quota for ${label(a)}`}
-                      title="Refresh quota now"
+                      aria-label={t("Refresh quota for {account}", { account: label(a) })}
+                      title={t("Refresh quota now")}
                       onClick={(e) => {
                         e.stopPropagation();
                         onRefresh(a);

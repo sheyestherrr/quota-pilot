@@ -1,5 +1,7 @@
 // Management API client. The management key lives only in this module's
 // memory: never in localStorage, sessionStorage, cookies, or the URL.
+// Error messages stay in English here; errorText() localizes them for display.
+import { msg, t } from "./i18n";
 
 export const PLUGIN_ID = "kpatdev-quota-router";
 export const API_BASE = `/v0/management/plugins/${PLUGIN_ID}`;
@@ -47,7 +49,7 @@ export async function request<T>(path: string, init: { method?: string; body?: u
       redirect: "error",
     });
   } catch {
-    throw new ApiError(0, "network", "CLIProxyAPI is unreachable.");
+    throw new ApiError(0, "network", msg("CLIProxyAPI is unreachable."));
   }
   const text = await res.text();
   let body: unknown = undefined;
@@ -71,14 +73,14 @@ export async function request<T>(path: string, init: { method?: string; body?: u
 function messageFor(status: number) {
   switch (status) {
     case 401:
-      return "The management key was rejected.";
+      return msg("The management key was rejected.");
     case 403:
-      return "Remote management is disabled for this address.";
+      return msg("Remote management is disabled for this address.");
     case 404:
-      return "The plugin is not loaded or not enabled.";
+      return msg("The plugin is not loaded or not enabled.");
     case 429:
-      return "Too many requests. Try again shortly.";
+      return msg("Too many requests. Try again shortly.");
     default:
-      return `Request failed (${status}).`;
+      return t("Request failed ({status}).", { status });
   }
 }

@@ -55,7 +55,7 @@ func Resources() []pluginapi.ResourceRoute {
 		r := pluginapi.ResourceRoute{Path: ResourceBase + "/" + f}
 		if f == "index.html" {
 			r.Menu = "Quota Router"
-			r.Description = "Claude and Codex quota, session affinity, and routing dashboard"
+			r.Description = "Claude 和 Codex 账号的额度、会话亲和与路由管理面板"
 		}
 		out = append(out, r)
 	}

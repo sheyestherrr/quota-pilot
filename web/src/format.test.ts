@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { band, clampPct, compact, duration, goDuration, pct, reason, relative, windowName } from "./format";
+import { setLang } from "./i18n";
 
 const NOW = Date.parse("2026-10-13T12:00:00Z");
+
+// English output; i18n.test.tsx covers Chinese.
+beforeAll(() => setLang("en"));
 
 describe("clampPct", () => {
   it("maps undefined, null and NaN to 0", () => {

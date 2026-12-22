@@ -1,5 +1,18 @@
 import { ApiError, PLUGIN_ID, request } from "./api";
+import { msg, t } from "./i18n";
 import type { Change, Settings } from "./types";
+
+/** Localizes a validation message from internal/config. */
+export function fieldError(message: string): string {
+  let m = message.match(/^must be one of (.+)$/);
+  if (m) return t("must be one of {values}", { values: m[1] });
+  m = message.match(/^(must|priority for an account must) be between (\S+) and (\S+)$/);
+  if (m) {
+    const range = { min: m[2], max: m[3] };
+    return m[1] === "must" ? t("must be between {min} and {max}", range) : t("priority for an account must be between {min} and {max}", range);
+  }
+  return t(message);
+}
 
 export interface Validation {
   valid: boolean;
@@ -36,5 +49,5 @@ export async function applySettings(patch: Record<string, unknown>): Promise<Val
       // The plugin is reloading; keep waiting.
     }
   }
-  throw new ApiError(0, "reload_timeout", "CPA saved the setting, but the plugin did not report it within 15 seconds. Check CPA's log.");
+  throw new ApiError(0, "reload_timeout", msg("CPA saved the setting, but the plugin did not report it within 15 seconds. Check CPA's log."));
 }
