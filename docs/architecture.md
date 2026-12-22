@@ -5,16 +5,22 @@ subscription accounts by quota, keeps agent threads on one upstream account, and
 serves an operator dashboard. It runs entirely through the public plugin SDK; CPA
 core is not modified.
 
-Facts below were verified against CPA v8.0.27 (2026-10-12) and v7.3.15 source.
+Facts below were verified against CPA v8.0.27 (2026-10-12) source; the host contract
+against v8.1.36 (2026-12-23).
 File references are to the CPA repository.
 
 ## Host contract
 
-| Item | v7.3.15 | v8.0.27 | Consequence |
-|---|---|---|---|
-| Native C ABI (`pluginabi.ABIVersion`) | 1 | 1 | One binary per OS/arch serves both. |
-| RPC schema (`pluginabi.SchemaVersion`) | 6 | 6 | Same JSON contract. v8 only adds `host.http.operation_open`, `host.http.cancel`, `host.routing.reset_cooldown`, and `Reject*` on scheduler responses. The plugin uses none of the v8-only additions. |
-| Module path | `.../CLIProxyAPI/v7` | `.../CLIProxyAPI/v8` | The plugin builds against the v8 SDK types; the wire format is identical. |
+| Item | Value | Consequence |
+|---|---|---|
+| Native ABI | v2 (`cliproxy_plugin_init_v2`) | Requires CPA v8.1.30. ABI 1 is not exported (ADR 0007). |
+| RPC schema (`pluginabi.SchemaVersion`) | 16 | CPA rejects plugins whose schema is newer than its own. |
+| Encoding | protobuf fields plus separate byte segments | Bodies are not copied into JSON or base64. Borrowed segments are valid only until the call returns. |
+
+`abi.go` is the whole boundary: the SDK's `native` package owns the C side, and
+`plugin.Runtime.Handle` answers each method with a typed value. CPA hands out a host
+client with every call; the plugin keeps the one from registration for its background
+work.
 
 Capabilities used (declared in `plugin.register`):
 

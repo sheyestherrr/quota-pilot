@@ -1,7 +1,7 @@
-IMAGE := golang:1.26-bookworm@sha256:a688600ca24f8a4d3ca77f95b0dd40704a9fc787c826660eb7ba0b641b8b175d
-GO_VERSION := 1.26.8
+IMAGE := golang:1.26.10-bookworm@sha256:5de7c99eb78ca5e515a4c340235d0955ec5964a5071c492c15503d7c267da473
+GO_VERSION := 1.26.10
 # SHA-256 of https://go.dev/dl/go$(GO_VERSION).src.tar.gz, the source of the patched darwin_amd64 toolchain.
-GO_SRC_SHA256 := 4e39b98e42f946fa05ac8bc5b71877df97dbdb7cbb1a777b541667ad7117fd2e
+GO_SRC_SHA256 := fd63e883ba2f2bfca93c1646b31ebef63e2b1e4d2b317c9789d976a68d81f36f
 CPA_VERSION := 8.1.36
 PLUGIN := kpatdev-quota-router
 VERSION := $(shell sed -n 's/^const Version = "\(.*\)"/\1/p' internal/plugin/runtime.go)
@@ -94,7 +94,7 @@ release-assets:
 
 native-test:
 	$(LINUX_ONLY)
-	$(call docker,$(TARGET_ARCH)) $(ISOLATED) -e SSL_CERT_FILE=/tmp/quota-router-fixture.pem $(IMAGE) python3 tests/native_smoke.py $(LIB)
+	$(call docker,$(TARGET_ARCH)) $(ISOLATED) -e SSL_CERT_FILE=/tmp/quota-router-fixture.pem $(IMAGE) go run ./tests/native $(LIB)
 
 # On macOS this runs on the host, so it needs the fixture setup from .github/workflows/ci.yml; TARGET must match the machine.
 host-test: cpa

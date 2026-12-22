@@ -83,7 +83,7 @@ A drop-in replacement for the plugin (same plugin ID and config keys) that:
 47. As an operator, I want the management key kept in memory only, so that it is not left in browser storage.
 48. As an operator, I want no tokens, credential files, prompts, API keys, or raw session IDs in the dashboard, logs, exports, or state file, so that the plugin cannot leak secrets.
 49. As an operator, I want a Docker Compose example with a persistent state volume and an upgrade path from the original plugin, so that I can deploy safely.
-50. As an operator, I want one plugin binary that loads in CPA v7.3.15 and v8, so that I can upgrade CPA independently.
+50. As an operator, I want one plugin binary per platform for CPA v8.1.30 and later, so that I can upgrade CPA independently.
 
 ## Implementation Decisions
 
@@ -209,11 +209,11 @@ the plugin reports the new config generation.
 - Frontend: Vitest for formatting and normalization helpers; Playwright
   screenshots at desktop/tablet/mobile in dark and light mode against the real
   plugin in CPA with synthetic data; axe-core accessibility pass.
-- Host: existing `tests/host_smoke.py` extended to CPA v8.0.27 with session
+- Host: existing `tests/host_smoke.py` extended to CPA v8 with session
   headers, affinity, exhaustion failover, restart persistence, Codex, streaming,
-  and resource/management routes; a v7.3.15 load smoke for compatibility.
+  and resource/management routes.
 - Prior art: `engine_test.go`, `quota_test.go`, `runtime_test.go`,
-  `tests/host_smoke.py`, `tests/native_smoke.py`.
+  `tests/host_smoke.py`, `tests/native`.
 
 ## Out of Scope
 

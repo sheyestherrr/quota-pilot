@@ -79,31 +79,26 @@ func (p *Runtime) now() time.Time {
 	return time.Now()
 }
 
-func success(value any) []byte {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return failure("response_encode_failed")
-	}
-	out, _ := json.Marshal(pluginabi.Envelope{OK: true, Result: raw})
-	return out
+// Request reads the request of one RPC call into a struct. Borrow leaves byte
+// fields in the host's memory, which is valid only until Handle returns.
+type Request interface {
+	Decode(dst any) error
+	Borrow(dst any) error
 }
 
-func failure(code string) []byte {
-	raw, _ := json.Marshal(pluginabi.Envelope{Error: &pluginabi.Error{Code: code, Message: code}})
-	return raw
-}
+func failure(code string) (any, error) { return nil, pluginabi.NewError(code, code) }
 
 // Handle answers one RPC call. It never panics: a panic in pick or usage
 // handling returns "not handled" so CPA falls back to its own scheduler.
-func (p *Runtime) Handle(method string, raw []byte) (out []byte) {
+func (p *Runtime) Handle(method string, in Request) (out any, err error) {
 	defer func() {
 		if recover() != nil {
 			p.panics.Add(1)
 			if method == pluginabi.MethodSchedulerPick {
-				out = success(pluginapi.SchedulerPickResponse{})
+				out, err = pluginapi.SchedulerPickResponse{}, nil
 				return
 			}
-			out = failure("internal_plugin_error")
+			out, err = failure("internal_plugin_error")
 		}
 	}()
 	switch method {
@@ -111,10 +106,8 @@ func (p *Runtime) Handle(method string, raw []byte) (out []byte) {
 		var req struct {
 			ConfigYAML []byte `json:"config_yaml"`
 		}
-		if len(raw) > 0 {
-			if err := json.Unmarshal(raw, &req); err != nil {
-				return failure("invalid_lifecycle_request")
-			}
+		if err := in.Decode(&req); err != nil {
+			return failure("invalid_lifecycle_request")
 		}
 		cfg, err := config.Decode(req.ConfigYAML)
 		if err != nil {
@@ -127,41 +120,38 @@ func (p *Runtime) Handle(method string, raw []byte) (out []byte) {
 			return failure("host_unavailable")
 		}
 		p.Configure(cfg)
-		return success(registration(cfg))
+		return registration(cfg), nil
 	case pluginabi.MethodPluginQuiesce:
 		p.quiesced.Store(true)
 		p.Stop()
-		return success(struct{}{})
-	case pluginabi.MethodPluginShutdown:
-		p.Shutdown()
-		return success(struct{}{})
+		return nil, nil
 	case pluginabi.MethodSchedulerPick:
 		var req pluginapi.SchedulerPickRequest
-		if err := json.Unmarshal(raw, &req); err != nil {
-			return success(pluginapi.SchedulerPickResponse{})
+		if err := in.Decode(&req); err != nil {
+			return pluginapi.SchedulerPickResponse{}, nil
 		}
-		return success(p.Pick(req))
+		return p.Pick(req), nil
 	case pluginabi.MethodUsageHandle:
 		var rec pluginapi.UsageRecord
-		if err := json.Unmarshal(raw, &rec); err == nil {
+		if err := in.Decode(&rec); err == nil {
 			p.Usage(rec)
 		}
-		return success(struct{}{})
+		return nil, nil
 	case pluginabi.MethodManagementRegister:
-		return success(struct {
+		return struct {
 			Routes    []pluginapi.ManagementRoute `json:"routes"`
 			Resources []pluginapi.ResourceRoute   `json:"resources"`
-		}{mgmt.Routes(), mgmt.Resources()})
+		}{mgmt.Routes(), mgmt.Resources()}, nil
 	case pluginabi.MethodManagementHandle:
 		var req pluginapi.ManagementRequest
-		if err := json.Unmarshal(raw, &req); err != nil {
-			return success(pluginapi.ManagementResponse{StatusCode: http.StatusBadRequest})
+		if err := in.Decode(&req); err != nil {
+			return pluginapi.ManagementResponse{StatusCode: http.StatusBadRequest}, nil
 		}
 		srv := p.serverOrNil()
 		if srv == nil {
-			return success(pluginapi.ManagementResponse{StatusCode: http.StatusServiceUnavailable})
+			return pluginapi.ManagementResponse{StatusCode: http.StatusServiceUnavailable}, nil
 		}
-		return success(srv.Handle(req))
+		return srv.Handle(req), nil
 	default:
 		return failure("unsupported_method")
 	}

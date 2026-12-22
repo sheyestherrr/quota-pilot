@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- **Requires CPA v8.1.30 or later.** The plugin now uses plugin ABI v2 and schema 16 and no longer loads in CPA v7 or v8.1.29 and older. Update CPA before the plugin. The 16 MB limit per plugin call is gone.
+
+### Tests
+
+- `make native-test` loads the library through the SDK's ABI v2 client (`tests/native`, Go) instead of Python `ctypes`.
+
 ## 1.1.1 (2026-12-16)
 
 ### Fixed

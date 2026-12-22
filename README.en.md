@@ -7,7 +7,7 @@ A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) scheduler pl
 - **Quota-aware:** it reads each account's five-hour, weekly, monthly, and per-model (Sonnet/Opus/…) windows. New sessions go to the account whose weekly quota resets soonest, or to another policy you choose.
 - **Session-aware:** requests from the same Claude Code or Codex session (and its subagents) stay on the same account, so prompt caches stay warm and a quota change never moves an active conversation.
 - **Failure-aware:** handles 401/403, 429, 5xx, and removed or disabled credentials. Network errors are retried on the same account first. Temporary failures fail over for one request; only confirmed, lasting failures move a session.
-- **No core fork:** a native CPA plugin (ABI 1, schema 6), loaded by stock CPA v8 and v7.
+- **No core fork:** a native CPA plugin (ABI v2, schema 16), loaded by stock CPA v8.1.30 and later.
 
 - **Author:** kpatdev (fork of Shreyash/[webdevcaptain](https://github.com/webdevcaptain)'s quota-reset-router)
 - **License:** [MIT](LICENSE)
@@ -269,14 +269,12 @@ The plugin runs inside the CPA process, like every native plugin, with access to
 | CPA | Platform | Tested |
 |---|---|---|
 | v8.1.36 | linux/amd64 | full host scenario with the official release binary: Claude + Codex routing, affinity, subagents, network error retries, 429/503/401 handling, restart persistence, streaming, settings reload, dashboard, auth, disable |
-| v8.0.27 | linux/amd64, linux/arm64 | host scenario of version 1.0.0, without network error retries |
-| v8.1.36, v8.0.27 | official Docker image (linux/amd64 and linux/arm64 respectively) | bindings survive `docker restart` and container recreation |
-| v7.3.15 | linux/arm64 | same host scenario, Claude only (see [Limitations](#limitations)) |
+| v8.1.36 | official Docker image (linux/amd64) | bindings survive `docker restart` and container recreation |
 | v8.1.36 | darwin/arm64, darwin/amd64, windows/amd64 | load test in CI (plugin loads, registers, serves routes) |
 
 See [docs/compatibility.md](docs/compatibility.md) for the full matrix and how each row was produced.
 
-Requirements: plugin ABI 1 / schema 6. Linux needs glibc 2.34+. macOS 12+. The Intel macOS build uses a patched Go toolchain (see [Intel Macs](#intel-macs)).
+Requirements: CPA v8.1.30 or later (plugin ABI v2, schema 16). Linux needs glibc 2.34+. macOS 12+. The Intel macOS build uses a patched Go toolchain (see [Intel Macs](#intel-macs)).
 
 ## Limitations
 
@@ -295,7 +293,7 @@ make test         # gofmt, go vet, Go tests with the race detector
 make linux-test   # same, in the pinned Linux container
 make web          # build the dashboard into internal/mgmt/dist (committed; CI checks it is current)
 make build        # dist/<target>/kpatdev-quota-router.<so|dylib|dll>
-make native-test  # Linux: load the library through the plugin C ABI
+make native-test  # Linux: load the library through plugin ABI v2
 make host-test    # run the official CPA release with the plugin against local TLS fixtures
 make zip          # dist/release/kpatdev-quota-router_<version>_<target>.zip
 make load-test    # load the zip into the official CPA; TARGET must match this machine
@@ -306,7 +304,7 @@ python3 tests/docker_persistence.py <lib.so> # official Docker image persistence
 ```
 
 - Build and test targets take `TARGET`: `linux_amd64` (default), `linux_arm64`, `darwin_amd64`, `darwin_arm64`, or `windows_amd64`. Linux and Windows builds run in a pinned Docker image; macOS builds need a macOS host. `CPA_VERSION` selects the CPA release the host tests download (default 8.1.36); checksums are verified.
-- The host test uses the Codex model `gpt-6.3-astra`. If the catalog of the tested CPA version does not include it, select another one, for example `make host-test CPA_VERSION=8.0.27 CPA_TEST_CODEX_MODEL=gpt-5.5`.
+- The host test uses the Codex model `gpt-6.3-astra`. If the catalog of the tested CPA version does not include it, select another one with `CPA_TEST_CODEX_MODEL`.
 - All integration tests use synthetic credentials and local TLS fixtures with networking disabled; they never contact real providers. `make demo` and the dashboard screenshots (`cd web && node scripts/screenshots.mjs`) use the same fixtures.
 - Start the front-end dev server with `VITE_MANAGEMENT_KEY=demo-management-key pnpm dev`. It runs on another address than CPA and cannot read CPA's sign-in, so the variable supplies the key. Production builds ignore it.
 - Dashboard texts are keyed by their English source text. The Chinese translations are in `web/src/locales/zh-CN.ts`, those of the setting descriptions in `internal/config/zh-CN.json`. Tests fail when a translation is missing; the dashboard then shows the English text.
@@ -316,7 +314,7 @@ python3 tests/docker_persistence.py <lib.so> # official Docker image persistence
 
 Stock Go on macOS amd64 keeps each thread's current goroutine in one fixed thread-local slot, slot 6, which every Go runtime in a process shares. CPA is itself a Go program, so a plugin built with stock Go crashes it at startup (`fatal error: addspecial on invalid pointer`). Linux, Windows, and Apple silicon give each runtime its own slot.
 
-The `darwin_amd64` library is built with Go 1.26.8 plus [`scripts/go-tls-slot.patch`](scripts/go-tls-slot.patch), which moves the plugin's runtime to slot 11 (also reserved by Apple, otherwise unused). The toolchain is built from checksum-verified upstream source, and the build fails if any goroutine access in the library still uses slot 6.
+The `darwin_amd64` library is built with Go 1.26.10 plus [`scripts/go-tls-slot.patch`](scripts/go-tls-slot.patch), which moves the plugin's runtime to slot 11 (also reserved by Apple, otherwise unused). The toolchain is built from checksum-verified upstream source, and the build fails if any goroutine access in the library still uses slot 6.
 
 ## Release
 

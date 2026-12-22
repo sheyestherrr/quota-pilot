@@ -108,14 +108,28 @@ func (g *rig) advance(d time.Duration) {
 	g.mu.Unlock()
 }
 
+// jsonRequest stands in for the binary request of an ABI v2 call.
+type jsonRequest []byte
+
+func (r jsonRequest) Decode(dst any) error { return json.Unmarshal(r, dst) }
+func (r jsonRequest) Borrow(dst any) error { return json.Unmarshal(r, dst) }
+
+func request(v any) jsonRequest {
+	raw, _ := json.Marshal(v)
+	return raw
+}
+
 func (g *rig) call(method string, req any) json.RawMessage {
 	g.t.Helper()
-	raw, _ := json.Marshal(req)
-	var env pluginabi.Envelope
-	if err := json.Unmarshal(g.p.Handle(method, raw), &env); err != nil || !env.OK {
-		g.t.Fatalf("%s failed: %s", method, env.Error)
+	out, err := g.p.Handle(method, request(req))
+	if err != nil {
+		g.t.Fatalf("%s failed: %s", method, err)
 	}
-	return env.Result
+	raw, err := json.Marshal(out)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return raw
 }
 
 func (g *rig) register(yaml string) {
@@ -266,10 +280,7 @@ func TestLegacyConfigAndReconfigureKeepState(t *testing.T) {
 	if got := g.pick("claude", "m", h, "A", "B"); got != "B" {
 		t.Fatalf("reconfigure lost the binding, got %q", got)
 	}
-	var env pluginabi.Envelope
-	raw, _ := json.Marshal(map[string]any{"config_yaml": []byte("mode: sometimes")})
-	_ = json.Unmarshal(g.p.Handle(pluginabi.MethodPluginReconfigure, raw), &env)
-	if env.OK {
+	if _, err := g.p.Handle(pluginabi.MethodPluginReconfigure, request(map[string]any{"config_yaml": []byte("mode: sometimes")})); err == nil {
 		t.Fatal("invalid configuration accepted")
 	}
 	if got := g.pick("claude", "m", h, "A", "B"); got != "B" {
@@ -319,16 +330,14 @@ func TestStatusKeepsTheOriginalShape(t *testing.T) {
 
 func TestRegistrationDeclaresCapabilities(t *testing.T) {
 	g := newRig(t, t.TempDir())
-	raw, _ := json.Marshal(map[string]any{"config_yaml": []byte("state_dir: " + g.dir)})
-	var env pluginabi.Envelope
-	_ = json.Unmarshal(g.p.Handle(pluginabi.MethodPluginRegister, raw), &env)
+	raw := g.call(pluginabi.MethodPluginRegister, map[string]any{"config_yaml": []byte("state_dir: " + g.dir)})
 	t.Cleanup(g.p.Shutdown)
 	var reg struct {
 		SchemaVersion uint32          `json:"schema_version"`
 		Capabilities  map[string]bool `json:"capabilities"`
 		Metadata      pluginapi.Metadata
 	}
-	_ = json.Unmarshal(env.Result, &reg)
+	_ = json.Unmarshal(raw, &reg)
 	for _, c := range []string{"scheduler", "scheduler_across_priorities", "usage_plugin", "management_api"} {
 		if !reg.Capabilities[c] {
 			t.Fatalf("missing capability %s: %+v", c, reg.Capabilities)
@@ -453,14 +462,11 @@ func TestResourcesAreStaticAndHardened(t *testing.T) {
 func TestPickPanicsFallBackToHost(t *testing.T) {
 	p := &Runtime{Host: &fakeHost{}}
 	// Not registered: no router. Must answer "not handled", not fail.
-	var env pluginabi.Envelope
-	_ = json.Unmarshal(p.Handle(pluginabi.MethodSchedulerPick, []byte(`{"Provider":"claude"}`)), &env)
-	if !env.OK || string(env.Result) != `{"AuthID":"","DelegateBuiltin":"","Handled":false,"Reject":false,"RejectReason":"","RejectCode":""}` {
-		t.Fatalf("unregistered pick: %s", env.Result)
-	}
-	_ = json.Unmarshal(p.Handle(pluginabi.MethodSchedulerPick, []byte(`not json`)), &env)
-	if !env.OK {
-		t.Fatal("malformed pick must still answer")
+	for _, raw := range []string{`{"Provider":"claude"}`, `not json`} {
+		out, err := p.Handle(pluginabi.MethodSchedulerPick, jsonRequest(raw))
+		if resp, ok := out.(pluginapi.SchedulerPickResponse); err != nil || !ok || resp.Handled || resp.Reject {
+			t.Fatalf("pick %s: %+v, %v", raw, out, err)
+		}
 	}
 }
 

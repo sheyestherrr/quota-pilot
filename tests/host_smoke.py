@@ -245,7 +245,6 @@ def main():
     archive, checksums_path, library = (Path(a).resolve() for a in sys.argv[1:])
     checksums = dict(line.split()[::-1] for line in checksums_path.read_text().splitlines())
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == checksums[archive.name], "CPA checksum mismatch"
-    codex_supported = retry_supported = not archive.name.startswith("CLIProxyAPI_7.")  # v7 has no scheduler reject
     fx = Fixture()
     fx.quota["ca"] = [20.0, 20.0]
     fx.quota["cb"] = [20.0, 96.0]
@@ -404,11 +403,10 @@ plugins:
             assert claude("thread-1", agent="subagent-7") == "cb", "subagent did not inherit parent's account"
 
             # A connection closed without a response is retried on the thread's account.
-            if retry_supported:
-                fx.drop_once.add("cb")
-                assert claude("thread-1") == "cb", "network error moved the request"
-                assert not fx.drop_once, "the connection was not dropped"
-                assert host.get("/overview")["counters"]["network_retries"] == 1, "retry was not counted"
+            fx.drop_once.add("cb")
+            assert claude("thread-1") == "cb", "network error moved the request"
+            assert not fx.drop_once, "the connection was not dropped"
+            assert host.get("/overview")["counters"]["network_retries"] == 1, "retry was not counted"
 
             # 5. A temporary 503 fails over for one request without moving the thread.
             fx.fail_once.add("cb")
@@ -418,16 +416,14 @@ plugins:
             # CPA withholds cb until its own short cooldown lapses; then the thread returns.
             host.wait(lambda: claude("thread-1") == "cb", "return to bound account after CPA cooldown", timeout=90)
 
-            # 6. Codex: same behavior, independent pool. CPA v7 forces HTTP/2 to chatgpt.com,
-            # which this HTTP/1.1 fixture cannot serve, so Codex runs only on v8 hosts.
-            if codex_supported:
-                assert codex("codex-thread-1") == "xa"
-                assert codex("codex-thread-1") == "xa"
-                fx.reject.add("xa")
-                assert codex("codex-thread-1") == "xb", "Codex exhaustion did not fail over"
-                fx.reject.discard("xa")
-                host.wait(lambda: "codex:xb.json" in bound("codex"), "Codex rebind")
-                assert codex("codex-thread-1") == "xb"
+            # 6. Codex: same behavior, independent pool.
+            assert codex("codex-thread-1") == "xa"
+            assert codex("codex-thread-1") == "xa"
+            fx.reject.add("xa")
+            assert codex("codex-thread-1") == "xb", "Codex exhaustion did not fail over"
+            fx.reject.discard("xa")
+            host.wait(lambda: "codex:xb.json" in bound("codex"), "Codex rebind")
+            assert codex("codex-thread-1") == "xb"
 
             # 7. Restart: bindings survive.
             host.stop()
@@ -437,8 +433,7 @@ plugins:
             host.start()
             host.wait(quota_ready, "restart and quota discovery")
             assert claude("thread-1") == "cb", "Claude binding lost across restart"
-            if codex_supported:
-                assert codex("codex-thread-1") == "xb", "Codex binding lost across restart"
+            assert codex("codex-thread-1") == "xb", "Codex binding lost across restart"
 
             # 8. Dashboard resources are public and data-free; the API requires the key.
             status, headers, body = host.request("/v0/resource/plugins/" + PLUGIN + "/index.html", key=None, raw=True)
@@ -467,7 +462,7 @@ plugins:
                 for field in ("access_token", "priority", "disabled", "type"):
                     assert before.get(field) == after.get(field), f"credential {a} field {field} changed"
             assert not fx.errors, fx.errors
-            print("PASS: CPA host routed " + ("Claude and Codex" if codex_supported else "Claude (Codex skipped: v7 HTTP/2 transport)") + " with session affinity, ranking-change stability, 429 rebind, "
+            print("PASS: CPA host routed Claude and Codex with session affinity, ranking-change stability, 429 rebind, "
                   "network retry, 503 temporary failover, subagent inheritance, restart persistence, streaming, settings reload, "
                   "resources, auth, and disable rollback")
         except BaseException:

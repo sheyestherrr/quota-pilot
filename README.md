@@ -7,7 +7,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 - **额度感知：** 读取每个账号的 5-hour、Weekly、Monthly 额度窗口，以及按模型（Sonnet、Opus 等）划分的额度窗口。新会话默认分配给 Weekly 额度最早重置的账号，也可以改用其他策略。
 - **会话感知：** 同一 Claude Code 或 Codex 会话（包括其子代理）的请求使用同一账号，以保持提示词缓存有效。额度变化不会使进行中的会话切换账号。
 - **故障感知：** 处理 401/403、429、5xx，以及已移除或已停用的凭据。发生网络错误时先在原账号重试；临时故障只对当前请求进行故障转移；只有确认的持续性故障才会使会话更换账号。
-- **无需修改 CPA：** 以 CPA 原生插件形式运行（ABI 1、schema 6），可由官方 CPA v8 和 v7 直接加载。
+- **无需修改 CPA：** 以 CPA 原生插件形式运行（ABI v2、schema 16），可由官方 CPA v8.1.30 及更高版本直接加载。
 
 - **作者：** kpatdev（派生自 Shreyash/[webdevcaptain](https://github.com/webdevcaptain) 的 quota-reset-router）
 - **许可证：** [MIT](LICENSE)
@@ -262,14 +262,12 @@ CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁�
 | CPA | 平台 | 测试内容 |
 |---|---|---|
 | v8.1.36 | linux/amd64 | 使用官方发布的二进制文件运行完整的主机场景：Claude 和 Codex 路由、会话亲和、子代理、网络错误重试、429/503/401 处理、重启后的持久化、流式传输、设置重新加载、管理面板、身份验证、停用 |
-| v8.0.27 | linux/amd64、linux/arm64 | 1.0.0 版本的主机场景，不含网络错误重试 |
-| v8.1.36、v8.0.27 | 官方 Docker 镜像（分别为 linux/amd64、linux/arm64） | 执行 `docker restart` 和重建容器后，绑定仍然保留 |
-| v7.3.15 | linux/arm64 | 相同的主机场景，仅测试 Claude（见[限制](#限制)） |
+| v8.1.36 | 官方 Docker 镜像（linux/amd64） | 执行 `docker restart` 和重建容器后，绑定仍然保留 |
 | v8.1.36 | darwin/arm64、darwin/amd64、windows/amd64 | CI 中的加载测试（插件可加载、注册并提供路由） |
 
 完整的兼容性列表和各项测试方法见 [docs/compatibility.md](docs/compatibility.md)。
 
-运行要求：插件 ABI 1、schema 6；Linux 需要 glibc 2.34 或更高版本；macOS 需要 12 或更高版本。Intel 版 macOS 使用经过修补的 Go 工具链构建（见 [Intel Mac](#intel-mac)）。
+运行要求：CPA v8.1.30 或更高版本（插件 ABI v2、schema 16）；Linux 需要 glibc 2.34 或更高版本；macOS 需要 12 或更高版本。Intel 版 macOS 使用经过修补的 Go 工具链构建（见 [Intel Mac](#intel-mac)）。
 
 ## 限制
 
@@ -288,7 +286,7 @@ make test         # gofmt、go vet 和启用竞态检测的 Go 测试
 make linux-test   # 在固定版本的 Linux 容器中运行相同的检查
 make web          # 将管理面板构建到 internal/mgmt/dist（需要提交；CI 检查其是否为最新）
 make build        # dist/<target>/kpatdev-quota-router.<so|dylib|dll>
-make native-test  # Linux：通过插件 C ABI 加载动态库
+make native-test  # Linux：通过插件 ABI v2 加载动态库
 make host-test    # 使用本地 TLS 测试服务运行官方 CPA 和插件
 make zip          # dist/release/kpatdev-quota-router_<version>_<target>.zip
 make load-test    # 将 ZIP 加载到官方 CPA；TARGET 必须与本机一致
@@ -299,7 +297,7 @@ python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化�
 ```
 
 - 构建和测试目标支持 `TARGET` 参数：`linux_amd64`（默认）、`linux_arm64`、`darwin_amd64`、`darwin_arm64` 或 `windows_amd64`。Linux 和 Windows 版本在固定版本的 Docker 镜像中构建；macOS 版本需要在 macOS 主机上构建。`CPA_VERSION` 指定主机测试下载的 CPA 版本（默认 8.1.36），下载后会校验其校验和。
-- 主机测试默认使用 Codex 模型 `gpt-6.3-astra`。如果所测 CPA 版本的模型目录不包含该模型，请另行指定，例如 `make host-test CPA_VERSION=8.0.27 CPA_TEST_CODEX_MODEL=gpt-5.5`。
+- 主机测试默认使用 Codex 模型 `gpt-6.3-astra`。如果所测 CPA 版本的模型目录不包含该模型，请通过 `CPA_TEST_CODEX_MODEL` 另行指定。
 - 所有集成测试均使用模拟凭据和本地 TLS 测试服务，并禁用网络，不会访问真实的服务商。`make demo` 和管理面板截图（`cd web && node scripts/screenshots.mjs`）使用相同的测试服务。
 - 使用 `VITE_MANAGEMENT_KEY=demo-management-key pnpm dev` 启动前端开发服务器。开发服务器的地址与 CPA 不同，无法读取 CPA 的登录状态，因此通过该变量提供密钥；正式构建不包含此变量。
 - 管理面板的界面文字以英文原文为键，中文译文位于 `web/src/locales/zh-CN.ts`，设置项说明的译文位于 `internal/config/zh-CN.json`。缺少译文时测试失败，界面显示英文原文。
@@ -309,7 +307,7 @@ python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化�
 
 在 macOS amd64 上，标准 Go 将每个线程的当前 goroutine 保存在固定的线程本地存储槽位 6 中，同一进程内的所有 Go 运行时共用该槽位。CPA 本身是 Go 程序，因此使用标准 Go 构建的插件会使 CPA 在启动时崩溃（`fatal error: addspecial on invalid pointer`）。在 Linux、Windows 和 Apple 芯片上，每个运行时使用独立的槽位。
 
-`darwin_amd64` 动态库使用 Go 1.26.8 和 [`scripts/go-tls-slot.patch`](scripts/go-tls-slot.patch) 构建。该补丁将插件的运行时移至槽位 11，该槽位同样由 Apple 保留，目前未被使用。工具链由通过校验和验证的上游源码构建。如果动态库中仍有 goroutine 访问使用槽位 6，构建会失败。
+`darwin_amd64` 动态库使用 Go 1.26.10 和 [`scripts/go-tls-slot.patch`](scripts/go-tls-slot.patch) 构建。该补丁将插件的运行时移至槽位 11，该槽位同样由 Apple 保留，目前未被使用。工具链由通过校验和验证的上游源码构建。如果动态库中仍有 goroutine 访问使用槽位 6，构建会失败。
 
 ## 发布
 

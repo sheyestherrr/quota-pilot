@@ -58,5 +58,4 @@ Known limits of kpatdev-quota-router 1.1.1, grouped by cause. Each item says wha
 ## Testing
 
 - All automated tests use synthetic accounts and local TLS fixtures. The provider response and header formats come from the original plugin's parsers and CPA's own handling of these providers. They have not been verified against live endpoints in this work.
-- Codex on CPA v7.3.15 is untested (the HTTP/1.1 fixture cannot serve v7's HTTP/2 Codex client). See [compatibility.md](compatibility.md).
 - Real Claude Code and Codex CLI binaries were not run against the proxy. Their session headers are taken from CPA's extractor.
