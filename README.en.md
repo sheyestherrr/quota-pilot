@@ -1,5 +1,7 @@
 # kpatdev-quota-router
 
+[简体中文](README.md) | English
+
 A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) scheduler plugin for Claude and Codex OAuth accounts. It keeps each conversation on one account and sends new conversations to the account whose quota is most at risk of expiring unused. It ships with a built-in dashboard.
 
 - **Quota-aware:** it reads each account's five-hour, weekly, monthly, and per-model (Sonnet/Opus/…) windows. New sessions go to the account whose weekly quota resets soonest, or to another policy you choose.

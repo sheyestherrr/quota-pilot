@@ -37,7 +37,7 @@
 
 ## 1.0.0 (2026-10-13)
 
-A rewrite of the original quota-reset-router 0.2.1 scheduler into a session-aware, quota-aware scheduler with a dashboard. Existing configuration keeps working after the [plugin ID migration](README.md#migrating-from-quota-reset-router).
+A rewrite of the original quota-reset-router 0.2.1 scheduler into a session-aware, quota-aware scheduler with a dashboard. Existing configuration keeps working after the [plugin ID migration](README.en.md#migrating-from-quota-reset-router).
 
 ### Breaking
 
