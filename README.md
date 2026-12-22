@@ -261,10 +261,11 @@ CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁�
 
 | CPA | 平台 | 测试内容 |
 |---|---|---|
-| v8.0.27 | linux/amd64、linux/arm64 | 使用官方发布的二进制文件运行完整的主机场景：Claude 和 Codex 路由、会话亲和、子代理、429/503/401 处理、重启后的持久化、流式传输、设置重新加载、管理面板、身份验证、停用 |
-| v8.0.27 | 官方 Docker 镜像（linux/arm64；amd64 在 CI 中测试） | 执行 `docker restart` 和重建容器后，绑定仍然保留 |
+| v8.1.36 | linux/amd64 | 使用官方发布的二进制文件运行完整的主机场景：Claude 和 Codex 路由、会话亲和、子代理、网络错误重试、429/503/401 处理、重启后的持久化、流式传输、设置重新加载、管理面板、身份验证、停用 |
+| v8.0.27 | linux/amd64、linux/arm64 | 1.0.0 版本的主机场景，不含网络错误重试 |
+| v8.1.36、v8.0.27 | 官方 Docker 镜像（分别为 linux/amd64、linux/arm64） | 执行 `docker restart` 和重建容器后，绑定仍然保留 |
 | v7.3.15 | linux/arm64 | 相同的主机场景，仅测试 Claude（见[限制](#限制)） |
-| v8.0.27 | darwin/arm64、darwin/amd64、windows/amd64 | CI 中的加载测试（插件可加载、注册并提供路由） |
+| v8.1.36 | darwin/arm64、darwin/amd64、windows/amd64 | CI 中的加载测试（插件可加载、注册并提供路由） |
 
 完整的兼容性列表和各项测试方法见 [docs/compatibility.md](docs/compatibility.md)。
 
@@ -297,8 +298,8 @@ cd web && pnpm a11y                          # 基于 make demo 对所有页面�
 python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化测试
 ```
 
-- 构建和测试目标支持 `TARGET` 参数：`linux_amd64`（默认）、`linux_arm64`、`darwin_amd64`、`darwin_arm64` 或 `windows_amd64`。Linux 和 Windows 版本在固定版本的 Docker 镜像中构建；macOS 版本需要在 macOS 主机上构建。`CPA_VERSION` 指定主机测试下载的 CPA 版本（默认 8.0.27），下载后会校验其校验和。
-- 如果主机的模型目录不再包含 `gpt-5.5`，使用 `make host-test CPA_VERSION=8.1.25 CPA_TEST_CODEX_MODEL=gpt-6.3-astra` 指定受支持的 Codex 模型。默认值仍为 `gpt-5.5`。
+- 构建和测试目标支持 `TARGET` 参数：`linux_amd64`（默认）、`linux_arm64`、`darwin_amd64`、`darwin_arm64` 或 `windows_amd64`。Linux 和 Windows 版本在固定版本的 Docker 镜像中构建；macOS 版本需要在 macOS 主机上构建。`CPA_VERSION` 指定主机测试下载的 CPA 版本（默认 8.1.36），下载后会校验其校验和。
+- 主机测试默认使用 Codex 模型 `gpt-6.3-astra`。如果所测 CPA 版本的模型目录不包含该模型，请另行指定，例如 `make host-test CPA_VERSION=8.0.27 CPA_TEST_CODEX_MODEL=gpt-5.5`。
 - 所有集成测试均使用模拟凭据和本地 TLS 测试服务，并禁用网络，不会访问真实的服务商。`make demo` 和管理面板截图（`cd web && node scripts/screenshots.mjs`）使用相同的测试服务。
 - 使用 `VITE_MANAGEMENT_KEY=demo-management-key pnpm dev` 启动前端开发服务器。开发服务器的地址与 CPA 不同，无法读取 CPA 的登录状态，因此通过该变量提供密钥；正式构建不包含此变量。
 - 管理面板的界面文字以英文原文为键，中文译文位于 `web/src/locales/zh-CN.ts`，设置项说明的译文位于 `internal/config/zh-CN.json`。缺少译文时测试失败，界面显示英文原文。

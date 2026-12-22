@@ -1,6 +1,6 @@
 # Compatibility matrix
 
-What has actually been run against version 1.0.0 of the plugin, and how. "Pass" means the named test passed end to end. Everything else is marked as not run, with a reason.
+What has actually been run against the plugin, and how. Rows for CPA v8.1.36 were run on 2026-12-23 with version 1.1.1 plus same-account retries (ADR 0006); the others with version 1.0.0. "Pass" means the named test passed end to end. Everything else is marked as not run, with a reason.
 
 All integration tests use synthetic credentials and local TLS fixtures that stand in for `api.anthropic.com` and `chatgpt.com`. Networking is disabled where the platform allows. No test contacts a real provider or spends real quota.
 
@@ -8,13 +8,15 @@ All integration tests use synthetic credentials and local TLS fixtures that stan
 
 | CPA release | Platform | Test | Result |
 |---|---|---|---|
-| v8.0.27 (official release binary) | linux/arm64 | `make host-test` | Pass |
-| v8.0.27 (official release binary) | linux/amd64 (emulated on an arm64 host) | `make host-test` | Pass |
+| v8.1.36 (official release binary) | linux/amd64 | host scenario of `make host-test`, same isolation and memory limit, library built on the host | Pass |
+| v8.1.36 (official release binary) | linux/amd64 | `make load-test` | Pass |
+| v8.1.36 (official Docker image `eceasy/cli-proxy-api:v8.1.36`) | linux/amd64 | `tests/docker_persistence.py` | Pass |
+| v8.0.27 (official release binary) | linux/arm64 | `make host-test CPA_VERSION=8.0.27 CPA_TEST_CODEX_MODEL=gpt-5.5` | Pass |
+| v8.0.27 (official release binary) | linux/amd64 (emulated on an arm64 host) | same | Pass |
 | v8.0.27 (official Docker image `eceasy/cli-proxy-api:v8.0.27`) | linux/arm64 | `tests/docker_persistence.py` | Pass |
-| v8.0.27 (official Docker image) | linux/amd64 | `tests/docker_persistence.py` | Runs in CI on `ubuntu-24.04`; not yet run for this branch |
 | v8.0.27 (official release binary) | darwin/arm64 | `make load-test` | Pass |
-| v8.0.27 | darwin/amd64, windows/amd64 | `make load-test` | Runs in CI; not yet run for this branch |
-| v8.0.27 | darwin/arm64, darwin/amd64 | `make host-test` on macOS | Runs in CI; not yet run for this branch |
+| v8.1.36 | darwin/amd64, windows/amd64 | `make load-test` | Runs in CI; not yet run for this branch |
+| v8.1.36 | darwin/arm64, darwin/amd64 | `make host-test` on macOS | Runs in CI; not yet run for this branch |
 | v7.3.15 (official release binary) | linux/arm64 | `make host-test CPA_VERSION=7.3.15` | Pass, Claude only (see below) |
 | v7.3.15 | linux/amd64 | `make host-test CPA_VERSION=7.3.15` | Not run |
 | CPA Home dispatch (`home.enabled`) | — | — | Not supported: the host bypasses plugin schedulers |
@@ -24,6 +26,7 @@ All integration tests use synthetic credentials and local TLS fixtures that stan
 - Shadow mode, then active mode.
 - A session stays on its account when the ranking changes; a new session goes to the new first-ranked account.
 - A 429 with exhausted-window headers rebinds the session.
+- A connection closed without a response is retried on the same account (v8 only).
 - A 503 fails over for one request and keeps the binding; the account is used again after recovery.
 - A Claude Code subagent inherits its parent session's account.
 - Bindings survive a CPA restart.

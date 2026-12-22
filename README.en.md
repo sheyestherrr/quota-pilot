@@ -268,10 +268,11 @@ The plugin runs inside the CPA process, like every native plugin, with access to
 
 | CPA | Platform | Tested |
 |---|---|---|
-| v8.0.27 | linux/amd64, linux/arm64 | full host scenario with the official release binary: Claude + Codex routing, affinity, subagents, 429/503/401 handling, restart persistence, streaming, settings reload, dashboard, auth, disable |
-| v8.0.27 | official Docker image (linux/arm64; amd64 in CI) | bindings survive `docker restart` and container recreation |
+| v8.1.36 | linux/amd64 | full host scenario with the official release binary: Claude + Codex routing, affinity, subagents, network error retries, 429/503/401 handling, restart persistence, streaming, settings reload, dashboard, auth, disable |
+| v8.0.27 | linux/amd64, linux/arm64 | host scenario of version 1.0.0, without network error retries |
+| v8.1.36, v8.0.27 | official Docker image (linux/amd64 and linux/arm64 respectively) | bindings survive `docker restart` and container recreation |
 | v7.3.15 | linux/arm64 | same host scenario, Claude only (see [Limitations](#limitations)) |
-| v8.0.27 | darwin/arm64, darwin/amd64, windows/amd64 | load test in CI (plugin loads, registers, serves routes) |
+| v8.1.36 | darwin/arm64, darwin/amd64, windows/amd64 | load test in CI (plugin loads, registers, serves routes) |
 
 See [docs/compatibility.md](docs/compatibility.md) for the full matrix and how each row was produced.
 
@@ -304,8 +305,8 @@ cd web && pnpm a11y                          # axe WCAG 2.1 AA audit of every pa
 python3 tests/docker_persistence.py <lib.so> # official Docker image persistence test
 ```
 
-- Build and test targets take `TARGET`: `linux_amd64` (default), `linux_arm64`, `darwin_amd64`, `darwin_arm64`, or `windows_amd64`. Linux and Windows builds run in a pinned Docker image; macOS builds need a macOS host. `CPA_VERSION` selects the CPA release the host tests download (default 8.0.27); checksums are verified.
-- If the host catalog no longer includes `gpt-5.5`, select a supported Codex model with `make host-test CPA_VERSION=8.1.25 CPA_TEST_CODEX_MODEL=gpt-6.3-astra`. The default remains `gpt-5.5`.
+- Build and test targets take `TARGET`: `linux_amd64` (default), `linux_arm64`, `darwin_amd64`, `darwin_arm64`, or `windows_amd64`. Linux and Windows builds run in a pinned Docker image; macOS builds need a macOS host. `CPA_VERSION` selects the CPA release the host tests download (default 8.1.36); checksums are verified.
+- The host test uses the Codex model `gpt-6.3-astra`. If the catalog of the tested CPA version does not include it, select another one, for example `make host-test CPA_VERSION=8.0.27 CPA_TEST_CODEX_MODEL=gpt-5.5`.
 - All integration tests use synthetic credentials and local TLS fixtures with networking disabled; they never contact real providers. `make demo` and the dashboard screenshots (`cd web && node scripts/screenshots.mjs`) use the same fixtures.
 - Start the front-end dev server with `VITE_MANAGEMENT_KEY=demo-management-key pnpm dev`. It runs on another address than CPA and cannot read CPA's sign-in, so the variable supplies the key. Production builds ignore it.
 - Dashboard texts are keyed by their English source text. The Chinese translations are in `web/src/locales/zh-CN.ts`, those of the setting descriptions in `internal/config/zh-CN.json`. Tests fail when a translation is missing; the dashboard then shows the English text.

@@ -34,7 +34,7 @@ def sh(*args, check=True):
 
 def main():
     library = Path(sys.argv[1]).resolve()
-    image = sys.argv[2] if len(sys.argv) > 2 else "eceasy/cli-proxy-api:v8.0.27"
+    image = sys.argv[2] if len(sys.argv) > 2 else "eceasy/cli-proxy-api:v8.1.36"
     arch = "linux/arm64" if "arm64" in str(library) else "linux/amd64"
     tag = f"qrp{os.getpid()}"
     tmp = Path(tempfile.mkdtemp(prefix="qr-persist-"))
