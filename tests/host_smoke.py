@@ -2,7 +2,7 @@
 
 Covers the brief's acceptance scenario end to end through the real host: session affinity,
 ranking changes, 429-driven failover and rebinding, network retry, 503 temporary failover, subagent
-inheritance, restart persistence, Codex, streaming, settings via CPA's config API,
+inheritance, ID mapping, restart persistence, Codex, streaming, settings via CPA's config API,
 resources, and management authentication.
 """
 
@@ -12,6 +12,8 @@ import http.server
 import json
 import os
 from pathlib import Path
+import random
+import re
 import signal
 import ssl
 import subprocess
@@ -29,6 +31,7 @@ CLAUDE_MODEL = "claude-opus-4-6"
 CODEX_MODEL = os.environ.get("CPA_TEST_CODEX_MODEL") or "gpt-6.3-astra"
 CLAUDE = ["ca", "cb", "cc"]
 CODEX = ["xa", "xb"]
+BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 CLIENT_KEY = "synthetic-client-key"
 MGMT_KEY = "synthetic-management-key"
 
@@ -47,6 +50,8 @@ class Fixture:
         self.reject = set()  # 429 with provider headers saying the weekly window is rejected
         self.fail_once = set()  # one 503 then normal
         self.drop_once = set()  # one connection closed without a response, then normal
+        self.tool_ids = []  # tool call IDs issued by the fixture
+        self.received = None  # last Claude request body
         self.errors = []
 
     def reset_at(self, account):
@@ -160,6 +165,10 @@ def handler(fx):
             message = {"id": "msg_synthetic", "type": "message", "role": "assistant", "model": CLAUDE_MODEL,
                        "content": [{"type": "text", "text": account}], "stop_reason": "end_turn", "stop_sequence": None,
                        "usage": {"input_tokens": 3, "output_tokens": 1, "cache_read_input_tokens": 900, "cache_creation_input_tokens": 10}}
+            fx.received = body
+            if body.get("tools"):
+                fx.tool_ids.append("toolu_01" + "".join(random.choices(BASE58, k=21)).rjust(22, "1"))
+                message["content"].append({"type": "tool_use", "id": fx.tool_ids[-1], "name": "Read", "input": {}})
             headers = self.claude_headers(account)
             if not body.get("stream"):
                 return self.send(200, message, headers)
@@ -169,6 +178,9 @@ def handler(fx):
                 ("content_block_start", {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
                 ("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": account}}),
                 ("content_block_stop", {"type": "content_block_stop", "index": 0}),
+                *(e for i, tool in enumerate(message["content"][1:], 1) for e in (
+                    ("content_block_start", {"type": "content_block_start", "index": i, "content_block": tool}),
+                    ("content_block_stop", {"type": "content_block_stop", "index": i}))),
                 ("message_delta", {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 1}}),
                 ("message_stop", {"type": "message_stop"}),
             ]
@@ -327,6 +339,17 @@ plugins:
                 return next(a for a in CLAUDE if '"text":"' + a + '"' in text.replace(" ", ""))
             return json.loads(raw)["content"][0]["text"]
 
+        def tool_turn(stream, history=()):
+            """Sends one turn of a tool conversation and returns the tool call ID that the client receives."""
+            raw = host.request("/v1/messages", "POST", {
+                "model": CLAUDE_MODEL, "max_tokens": 16, "stream": stream, "tools": [{"name": "Read", "input_schema": {"type": "object"}}],
+                "messages": [{"role": "user", "content": "Synthetic tool test"}, *history]}, CLIENT_KEY, {"X-Claude-Code-Session-Id": f"tools-{stream}"})
+            return re.search(r'"id":\s*"(toolu_[^"]+)"', raw.decode())[1]
+
+        def tool_result(call):
+            return [{"role": "assistant", "content": [{"type": "tool_use", "id": call, "name": "Read", "input": {}}]},
+                    {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call, "content": "ok"}]}]
+
         def codex(session):
             raw = host.request("/v1/responses", "POST", {"model": CODEX_MODEL, "input": "Synthetic routing test", "stream": False},
                                CLIENT_KEY, {"Session-Id": session})
@@ -425,7 +448,16 @@ plugins:
             host.wait(lambda: "codex:xb.json" in bound("codex"), "Codex rebind")
             assert codex("codex-thread-1") == "xb"
 
-            # 7. Restart: bindings survive.
+            # 7. ID mapping: off by default; when on, the client sees other IDs of the same form.
+            assert tool_turn(False) == fx.tool_ids[-1], "tool ID changed while ID mapping is off"
+            configure({"id_mapping": True})
+            calls = {}
+            for stream in (False, True):
+                call = tool_turn(stream)
+                calls[stream] = call, fx.tool_ids[-1]
+                assert call != fx.tool_ids[-1] and len(call) == len(fx.tool_ids[-1]) and call.startswith("toolu_01"), calls
+
+            # 8. Restart: bindings and ID mapping survive.
             host.stop()
             state = (root / "state" / "state.json").read_text()
             for secret in ["sk-ant-oat", "codex-token", CLIENT_KEY, MGMT_KEY, "thread-1"]:
@@ -434,8 +466,13 @@ plugins:
             host.wait(quota_ready, "restart and quota discovery")
             assert claude("thread-1") == "cb", "Claude binding lost across restart"
             assert codex("codex-thread-1") == "xb", "Codex binding lost across restart"
+            for stream, (call, original) in calls.items():
+                tool_turn(stream, tool_result(call))
+                _, assistant, user = fx.received["messages"]
+                assert [assistant["content"][0]["id"], user["content"][0]["tool_use_id"]] == [original] * 2, "upstream did not get its own tool ID back"
+            id_key = (root / "state" / "idmap.key").read_text().strip()
 
-            # 8. Dashboard resources are public and data-free; the API requires the key.
+            # 9. Dashboard resources are public and data-free; the API requires the key.
             status, headers, body = host.request("/v0/resource/plugins/" + PLUGIN + "/index.html", key=None, raw=True)
             assert status == 200 and "default-src 'self'" in headers.get("Content-Security-Policy", ""), headers
             assert b"example.invalid" not in body
@@ -446,12 +483,12 @@ plugins:
                 assert exc.code == 401, exc.code
             for path in ["/overview", "/sessions", "/activity", "/usage", "/export", "/settings"]:
                 text = host.request(API + path).decode()
-                for secret in ["sk-ant-oat", "codex-token", CLIENT_KEY, MGMT_KEY, "thread-1"]:
+                for secret in ["sk-ant-oat", "codex-token", CLIENT_KEY, MGMT_KEY, "thread-1", id_key]:
                     assert secret not in text, path + " leaked " + secret
             usage = host.get("/usage")
             assert usage["providers"]["claude"]["totals"]["cache_read_tokens"] > 0, "cache read tokens not recorded"
 
-            # 9. Disabling the plugin hands routing back to CPA.
+            # 10. Disabling the plugin hands routing back to CPA.
             host.request("/v0/management/plugins/" + PLUGIN + "/enabled", "PATCH", {"enabled": False})
             host.wait(lambda: claude("after-disable") == "ca", "fill-first after disable")
 
@@ -463,7 +500,7 @@ plugins:
                     assert before.get(field) == after.get(field), f"credential {a} field {field} changed"
             assert not fx.errors, fx.errors
             print("PASS: CPA host routed Claude and Codex with session affinity, ranking-change stability, 429 rebind, "
-                  "network retry, 503 temporary failover, subagent inheritance, restart persistence, streaming, settings reload, "
+                  "network retry, 503 temporary failover, subagent inheritance, ID mapping, restart persistence, streaming, settings reload, "
                   "resources, auth, and disable rollback")
         except BaseException:
             host.dump()

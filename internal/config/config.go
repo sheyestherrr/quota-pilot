@@ -60,6 +60,8 @@ type Config struct {
 	ScheduleAcrossPriorities  bool              `yaml:"schedule_across_priorities" json:"schedule_across_priorities"`
 	AccountPriority           map[string]int    `yaml:"account_priority" json:"account_priority"`
 	AccountAlias              map[string]string `yaml:"account_alias" json:"account_alias"`
+	IDMapping                 bool              `yaml:"id_mapping" json:"id_mapping"`
+	IDMappingPerAccount       bool              `yaml:"id_mapping_per_account" json:"id_mapping_per_account"`
 	StateDir                  string            `yaml:"state_dir" json:"state_dir"`
 	ActivityRetention         int               `yaml:"activity_retention" json:"activity_retention"`
 	HistoryRetention          time.Duration     `yaml:"history_retention" json:"-"`
@@ -90,6 +92,7 @@ func Default() Config {
 		ScheduleAcrossPriorities:  true,
 		AccountPriority:           map[string]int{},
 		AccountAlias:              map[string]string{},
+		IDMappingPerAccount:       true,
 		StateDir:                  "plugins/" + PluginID + "-data",
 		ActivityRetention:         1000,
 		HistoryRetention:          168 * time.Hour,
@@ -304,6 +307,8 @@ func (c Config) yamlMap() map[string]any {
 		"schedule_across_priorities":    c.ScheduleAcrossPriorities,
 		"account_priority":              priority,
 		"account_alias":                 alias,
+		"id_mapping":                    c.IDMapping,
+		"id_mapping_per_account":        c.IDMappingPerAccount,
 		"state_dir":                     c.StateDir,
 		"activity_retention":            c.ActivityRetention,
 		"history_retention":             c.HistoryRetention.String(),
@@ -350,8 +355,10 @@ func Schema() []Field {
 		{"max_age", "duration", nil, "poll_interval", "1h", d.MaxAge.String(), "Quota", "Quota older than this is stale and not used to rank new sessions.", "Stale accounts stop receiving new sessions until refreshed.", false},
 		{"request_timeout", "duration", nil, "1s", "30s", d.RequestTimeout.String(), "Quota", "Timeout for one quota request.", "Next poll.", false},
 		{"passive_quota", "boolean", nil, "", "", d.PassiveQuota, "Quota", "Update quota from rate-limit headers on real responses.", "Next response.", false},
+		{"id_mapping", "boolean", nil, "", "", d.IDMapping, "ID mapping", "Clients and upstreams see different tool, message, and container IDs with the same prefix and length. Applies to Claude conversations; Codex is unaffected.", "Running conversations may fail after a change. Start new ones.", false},
+		{"id_mapping_per_account", "boolean", nil, "", "", d.IDMappingPerAccount, "ID mapping", "Each account sees its own IDs for the same conversation. When off, an account that takes over a conversation sees the IDs of the previous account. Turn it off if conversations that used the advisor tool fail after moving to another account.", "Running conversations may fail after a change. Start new ones.", false},
 		{"activity_retention", "integer", nil, "100", "20000", d.ActivityRetention, "Diagnostics", "Routing decisions kept for the activity view.", "Older decisions are dropped.", false},
 		{"history_retention", "duration", nil, "1h", "720h", d.HistoryRetention.String(), "Diagnostics", "How long usage and quota history is kept.", "Older history is dropped.", false},
-		{"state_dir", "string", nil, "", "", d.StateDir, "Storage", "Directory for the plugin state file, relative to CPA's working directory.", "Applied after a CPA restart.", true},
+		{"state_dir", "string", nil, "", "", d.StateDir, "Storage", "Directory for the plugin's state file and ID mapping key, relative to CPA's working directory.", "Applied after a CPA restart.", true},
 	}
 }

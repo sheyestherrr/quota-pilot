@@ -209,6 +209,14 @@ function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: (
               })}
             </Banner>
           )}
+          {ov?.plugin.id_mapping_error && (
+            <Banner tone="critical">
+              {rich("Claude requests are refused because the ID mapping key cannot be used ({reason}). Check that the state directory is writable. If {file} is damaged, restore it from a backup, or delete it to create a new key.", {
+                file: <code>idmap.key</code>,
+                reason: ov.plugin.id_mapping_error,
+              })}
+            </Banner>
+          )}
           <Page route={route} props={{ overview: ov, reloadOverview: overview.reload, provider, search, now }} />
         </main>
       </div>

@@ -70,6 +70,7 @@ type Runtime struct {
 	rosterEmpty atomic.Bool
 	quiesced    atomic.Bool // host is draining: decline picks until reconfigured
 	configErr   string
+	mapping     mapping
 }
 
 func (p *Runtime) now() time.Time {
@@ -89,16 +90,20 @@ type Request interface {
 func failure(code string) (any, error) { return nil, pluginabi.NewError(code, code) }
 
 // Handle answers one RPC call. It never panics: a panic in pick or usage
-// handling returns "not handled" so CPA falls back to its own scheduler.
+// handling returns "not handled" so CPA falls back to its own scheduler, and one
+// in ID mapping refuses the request.
 func (p *Runtime) Handle(method string, in Request) (out any, err error) {
 	defer func() {
 		if recover() != nil {
 			p.panics.Add(1)
-			if method == pluginabi.MethodSchedulerPick {
+			switch method {
+			case pluginabi.MethodSchedulerPick:
 				out, err = pluginapi.SchedulerPickResponse{}, nil
-				return
+			case pluginabi.MethodRequestInterceptAfter:
+				out, err = refuse(), nil
+			default:
+				out, err = failure("internal_plugin_error")
 			}
-			out, err = failure("internal_plugin_error")
 		}
 	}()
 	switch method {
@@ -152,6 +157,20 @@ func (p *Runtime) Handle(method string, in Request) (out any, err error) {
 			return pluginapi.ManagementResponse{StatusCode: http.StatusServiceUnavailable}, nil
 		}
 		return srv.Handle(req), nil
+	case pluginabi.MethodRequestInterceptBefore: // declared together with the after phase
+		return nil, nil
+	case pluginabi.MethodRequestInterceptAfter:
+		return p.mapRequest(in), nil
+	case pluginabi.MethodResponseInterceptAfter:
+		return p.mapResponse(in)
+	case pluginabi.MethodResponseInterceptStreamChunk:
+		return p.mapChunk(in)
+	case pluginabi.MethodRequestComplete:
+		var done pluginapi.RequestCompletion
+		if err := in.Decode(&done); err == nil {
+			p.mapping.forget(done.RequestID)
+		}
+		return nil, nil
 	default:
 		return failure("unsupported_method")
 	}
@@ -166,6 +185,22 @@ func registration(cfg config.Config) any {
 		}
 		fields = append(fields, pluginapi.ConfigField{Name: f.Name, Type: t, EnumValues: f.Enum, Description: config.Chinese(f.Description)})
 	}
+	capabilities := map[string]bool{
+		"scheduler":                   true,
+		"scheduler_across_priorities": cfg.ScheduleAcrossPriorities,
+		"usage_plugin":                true,
+		"management_api":              true,
+	}
+	if cfg.IDMapping {
+		for _, c := range []string{
+			"request_interceptor", "request_interceptor_omit_body_before",
+			"response_interceptor", "response_interceptor_omit_request_bodies",
+			"response_stream_interceptor", "stream_chunk_omit_request_bodies_on_header_init",
+			"request_lifecycle_plugin",
+		} {
+			capabilities[c] = true
+		}
+	}
 	return struct {
 		SchemaVersion uint32             `json:"schema_version"`
 		Metadata      pluginapi.Metadata `json:"metadata"`
@@ -176,12 +211,7 @@ func registration(cfg config.Config) any {
 			Name: config.PluginID, Version: Version, Author: "kpatdev (fork of Shreyash/webdevcaptain's quota-reset-router)",
 			GitHubRepository: "https://github.com/sheyestherrr/quota-router", ConfigFields: fields,
 		},
-		map[string]bool{
-			"scheduler":                   true,
-			"scheduler_across_priorities": cfg.ScheduleAcrossPriorities,
-			"usage_plugin":                true,
-			"management_api":              true,
-		},
+		capabilities,
 	}
 }
 
@@ -208,6 +238,11 @@ func (p *Runtime) Configure(cfg config.Config) {
 		p.router.Configure(cfg)
 		p.tel.SetRetention(cfg.HistoryRetention)
 	}
+	dir := cfg.StateDir
+	if p.store != nil {
+		dir = p.store.Dir() // state_dir changes apply after a restart
+	}
+	p.mapping.configure(cfg, dir)
 	p.cfg = cfg
 	if p.cancel == nil {
 		p.startLocked()
@@ -353,6 +388,7 @@ func (p *Runtime) loop(ctx context.Context, wake chan struct{}, fetcher quota.Fe
 			lastHousekeep = now
 			tel.Prune(p.now())
 			r.Sweep()
+			p.mapping.prune(p.now())
 		}
 	}
 }
@@ -511,6 +547,7 @@ func (p *Runtime) info() mgmt.RuntimeInfo {
 		Version: Version, StartedAt: p.started, WorkerRunning: p.running.Load(), WorkerFailed: p.failed.Load(),
 		StoreLoad: p.loadRes, LastSaveError: p.saveErr, LastSavedAt: p.savedAt, Generation: p.cfg.Generation(),
 		ConfigError: p.configErr, ScheduleAcross: p.cfg.ScheduleAcrossPriorities, Panics: p.panics.Load(),
+		IDMappingError: p.mapping.problem(),
 	}
 	if p.store != nil {
 		i.StoreWritable, i.StoreReason = p.store.Writable()

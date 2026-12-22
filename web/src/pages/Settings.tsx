@@ -11,7 +11,7 @@ import type { Decision, NextUp, Provider, SchemaField, Settings } from "../types
 
 type Draft = Record<string, unknown>;
 
-const groupOrder = [msg("Routing"), msg("Affinity"), msg("Policies"), msg("Quota"), msg("Diagnostics"), msg("Storage")];
+const groupOrder = [msg("Routing"), msg("Affinity"), msg("Policies"), msg("Quota"), msg("ID mapping"), msg("Diagnostics"), msg("Storage")];
 const enumLabels: Record<string, string> = {
   ...policyLabel,
   shadow: msg("Shadow (record only)"),
@@ -22,7 +22,7 @@ const enumLabels: Record<string, string> = {
   eager: msg("Eager"),
   never: msg("Never"),
 };
-const disruptive = new Set(["mode", "affinity_enabled", "affinity_scope", "affinity_max_sessions", "affinity_ttl"]);
+const disruptive = new Set(["mode", "affinity_enabled", "affinity_scope", "affinity_max_sessions", "affinity_ttl", "id_mapping", "id_mapping_per_account"]);
 
 export function SettingsPage({ reloadOverview }: PageProps) {
   const q = usePoll<Settings>("/settings", 60000);
@@ -148,7 +148,7 @@ export function SettingsPage({ reloadOverview }: PageProps) {
       )}
       {confirm && (
         <Dialog
-          title={t("Apply routing changes?")}
+          title={t("Apply changes to live traffic?")}
           onClose={() => setConfirm(false)}
           actions={
             <>
@@ -157,7 +157,7 @@ export function SettingsPage({ reloadOverview }: PageProps) {
             </>
           }
         >
-          <p className="muted" style={{ margin: 0 }}>{t("These settings change how live traffic is routed:")}</p>
+          <p className="muted" style={{ margin: 0 }}>{t("These settings affect live traffic:")}</p>
           <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
             {(check?.changes ?? []).filter((c) => disruptive.has(c.field)).map((c) => (
               <li key={c.field}>

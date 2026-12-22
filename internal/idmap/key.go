@@ -29,7 +29,7 @@ func Open(dir string) (*Mapper, error) {
 	}
 	key, err := hex.DecodeString(strings.TrimSpace(string(raw)))
 	if err != nil || len(key) != keySize {
-		return nil, fmt.Errorf("invalid ID mapping key %s: expected %d hexadecimal characters; restore the file from a backup, or delete it to create a new key", path, 2*keySize)
+		return nil, fmt.Errorf("invalid ID mapping key %s: expected %d hexadecimal characters", path, 2*keySize)
 	}
 	return New(key)
 }

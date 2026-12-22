@@ -36,6 +36,7 @@ type RuntimeInfo struct {
 	LastSavedAt    time.Time `json:"last_saved_at,omitempty"`
 	Generation     string    `json:"config_generation"`
 	ConfigError    string    `json:"config_error,omitempty"`
+	IDMappingError string    `json:"id_mapping_error,omitempty"`
 	ScheduleAcross bool      `json:"schedule_across_priorities"`
 	Panics         uint64    `json:"recovered_panics"`
 }
@@ -553,7 +554,7 @@ func (s *Server) export(pluginapi.ManagementRequest) pluginapi.ManagementRespons
 	return jsonResponse(http.StatusOK, map[string]any{
 		"generated_at": now, "plugin_version": info.Version, "runtime": map[string]any{
 			"worker_running": info.WorkerRunning, "worker_failed": info.WorkerFailed, "state_writable": info.StoreWritable,
-			"state_reason": info.StoreReason, "state_load": info.StoreLoad, "save_failing": info.LastSaveError != "", // the error text can name the state path
+			"state_reason": info.StoreReason, "state_load": info.StoreLoad, "save_failing": info.LastSaveError != "", "id_mapping_failing": info.IDMappingError != "", // the error texts can name the state path
 		},
 		"config": pub, "status": s.Router.Status(), "accounts": accounts, "decisions": decisions,
 		"sessions": len(s.Router.Sessions()),

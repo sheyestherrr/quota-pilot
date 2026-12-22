@@ -38,10 +38,13 @@
   "Next poll.": "从下一次轮询开始生效。",
   "Update quota from rate-limit headers on real responses.": "根据正常响应中的速率限制响应头更新额度。",
   "Next response.": "从下一次响应开始生效。",
+  "Clients and upstreams see different tool, message, and container IDs with the same prefix and length. Applies to Claude conversations; Codex is unaffected.": "客户端与上游使用不同的工具 ID、消息 ID 和容器 ID，前缀和长度保持不变。适用于 Claude 会话，不影响 Codex。",
+  "Running conversations may fail after a change. Start new ones.": "更改后，进行中的会话可能出错，请新建会话。",
+  "Each account sees its own IDs for the same conversation. When off, an account that takes over a conversation sees the IDs of the previous account. Turn it off if conversations that used the advisor tool fail after moving to another account.": "同一会话在不同账号上使用不同的 ID。关闭后，接管会话的账号会看到原账号的 ID。如果使用过 advisor 工具的会话在转移到其他账号后出错，请关闭此项。",
   "Routing decisions kept for the activity view.": "“路由记录”页面保留的决策数量。",
   "Older decisions are dropped.": "超出数量的旧决策会被删除。",
   "How long usage and quota history is kept.": "用量和额度历史的保留时长。",
   "Older history is dropped.": "超过该时长的历史数据会被删除。",
-  "Directory for the plugin state file, relative to CPA's working directory.": "插件状态文件的目录，相对路径基于 CPA 的工作目录。",
+  "Directory for the plugin's state file and ID mapping key, relative to CPA's working directory.": "插件状态文件和 ID 映射密钥的目录，相对路径基于 CPA 的工作目录。",
   "Applied after a CPA restart.": "重启 CPA 后生效。"
 }

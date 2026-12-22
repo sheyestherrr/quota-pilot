@@ -46,6 +46,8 @@ export const zh: Record<string, string> = {
   "{message} Showing the last data received ({time}).": "{message}当前显示最近一次获取的数据（{time}）。",
   "Shadow mode: decisions are recorded but CLIProxyAPI still chooses accounts. Switch to active in {settings} when the proposed routing looks right.":
     "影子模式：仅记录路由决策，实际账号仍由 CLIProxyAPI 选择。确认决策符合预期后，在{settings}中启用路由。",
+  "Claude requests are refused because the ID mapping key cannot be used ({reason}). Check that the state directory is writable. If {file} is damaged, restore it from a backup, or delete it to create a new key.":
+    "ID 映射的密钥无法使用，Claude 请求已被拒绝（{reason}）。请检查状态目录是否可写。如果 {file} 已损坏，请从备份恢复，或删除该文件以生成新密钥。",
   "Session bindings are not being saved ({reason}). They will not survive a restart. Check {setting} and that only one proxy uses it.":
     "会话绑定未能保存（{reason}），重启后将丢失。请检查 {setting}，并确认只有一个 CPA 实例使用该目录。",
 
@@ -451,6 +453,7 @@ export const zh: Record<string, string> = {
   // Settings
   "Policies": "策略参数",
   "Quota": "额度",
+  "ID mapping": "ID 映射",
   "Diagnostics": "诊断",
   "Storage": "存储",
   "Shadow (record only)": "影子模式（仅记录）",
@@ -474,8 +477,8 @@ export const zh: Record<string, string> = {
   "Applying…": "正在应用…",
   "Apply": "应用",
   "Apply now": "立即应用",
-  "Apply routing changes?": "应用路由设置",
-  "These settings change how live traffic is routed:": "以下设置将改变实际请求的路由方式：",
+  "Apply changes to live traffic?": "应用设置更改",
+  "These settings affect live traffic:": "以下设置将影响实际请求：",
   "restart": "需重启",
   "changed": "已修改",
   " Range {min}–{max}.": "取值范围：{min}–{max}。",

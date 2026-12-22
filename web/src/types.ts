@@ -136,6 +136,7 @@ export interface PluginInfo {
   last_saved_at?: string;
   config_generation: string;
   config_error?: string;
+  id_mapping_error?: string;
   schedule_across_priorities: boolean;
   recovered_panics: number;
 }
