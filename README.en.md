@@ -132,6 +132,8 @@ Plugin state (session bindings, quota cache, usage history) is written to `plugi
 
 Open `http://<cpa-host>:8317/v0/resource/plugins/kpatdev-quota-router/index.html` and enter CPA's management key. The key is held in memory for the tab and sent only to CPA's management API. Reloading the page asks for it again.
 
+The dashboard is available in Simplified Chinese (default) and English. Switch at the bottom of the sidebar or on the sign-in page; the choice is stored in the browser.
+
 | Page | Shows |
 |---|---|
 | Overview | per-provider account health, the account the **next new session** will use and why, active sessions, next reset |
@@ -287,6 +289,7 @@ python3 tests/docker_persistence.py <lib.so> # official Docker image persistence
 - Build and test targets take `TARGET`: `linux_amd64` (default), `linux_arm64`, `darwin_amd64`, `darwin_arm64`, or `windows_amd64`. Linux and Windows builds run in a pinned Docker image; macOS builds need a macOS host. `CPA_VERSION` selects the CPA release the host tests download (default 8.0.27); checksums are verified.
 - If the host catalog no longer includes `gpt-5.5`, select a supported Codex model with `make host-test CPA_VERSION=8.1.25 CPA_TEST_CODEX_MODEL=gpt-6.3-astra`. The default remains `gpt-5.5`.
 - All integration tests use synthetic credentials and local TLS fixtures with networking disabled; they never contact real providers. `make demo` and the dashboard screenshots (`cd web && node scripts/screenshots.mjs`) use the same fixtures.
+- Dashboard texts are keyed by their English source text. The Chinese translations are in `web/src/locales/zh-CN.ts`, those of the setting descriptions in `internal/config/zh-CN.json`. Tests fail when a translation is missing; the dashboard then shows the English text.
 - Design: [spec](docs/spec/quota-session-scheduler.md), [architecture](docs/architecture.md), [ADRs](docs/adr), [glossary](GLOSSARY.md).
 
 ### Intel Macs

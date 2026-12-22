@@ -4,7 +4,7 @@
 
 kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)（CPA）的调度插件，用于管理 Claude 和 Codex 的 OAuth 账号。它让每个会话固定使用同一账号，并将新会话分配给额度最可能过期浪费的账号。插件内置管理面板。
 
-- **额度感知：** 读取每个账号的五小时、每周、每月和按模型（Sonnet、Opus 等）划分的额度窗口。新会话默认分配给每周额度最早重置的账号，也可以改用其他策略。
+- **额度感知：** 读取每个账号的 5-hour、Weekly、Monthly 额度窗口，以及按模型（Sonnet、Opus 等）划分的额度窗口。新会话默认分配给 Weekly 额度最早重置的账号，也可以改用其他策略。
 - **会话感知：** 同一 Claude Code 或 Codex 会话（包括其子代理）的请求使用同一账号，以保持提示词缓存有效。额度变化不会使进行中的会话切换账号。
 - **故障感知：** 处理 401/403、429、5xx，以及已移除或已停用的凭据。临时故障只对当前请求进行故障转移；只有确认的持续性故障才会使会话更换账号。
 - **无需修改 CPA：** 以 CPA 原生插件形式运行（ABI 1、schema 6），可由官方 CPA v8 和 v7 直接加载。
@@ -14,7 +14,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 
 > 本项目与 Anthropic、OpenAI 和 CLIProxyAPI 均无隶属关系，也未获其认可。通过代理使用订阅凭据前，请先查阅各服务商的条款。
 
-![总览页](docs/screenshots/overview-desktop-dark.png)
+![总览页](docs/screenshots/zh-CN/overview-desktop-dark.png)
 
 ## 目录
 
@@ -42,9 +42,9 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 
    | 策略 | 选择的账号 |
    |---|---|
-   | `reset_first`（默认） | 每周（或每月）额度最早重置的账号，使额度在过期前得到使用 |
+   | `reset_first`（默认） | Weekly（或 Monthly）额度最早重置的账号，使额度在过期前得到使用 |
    | `quota_pressure` | 剩余百分比 ÷ 距重置小时数最高的账号，按额度过期的速度使用额度 |
-   | `balanced` | 与 `reset_first` 相同，但五小时用量超过软上限的账号排在最后 |
+   | `balanced` | 与 `reset_first` 相同，但 5-hour 额度用量超过软上限的账号排在最后 |
    | `manual_priority` | 先按 `account_priority` 排序，再使用以上策略之一 |
 
    CPA 自身的凭据 `priority` 层级始终优先。只要还有其他就绪账号，剩余额度低于 `new_session_min_remaining`（默认 5%）的账号就不接收新会话。
@@ -56,7 +56,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 
 插件不会通过推理请求测量额度，也不会刷新或写入凭据。重置时间已过不等于额度已重置，插件只以新数据为准。
 
-完整流程见 [docs/architecture.md](docs/architecture.md)。在 Activity 页的决策详情中，可以查看每个请求选择某个账号的原因，以及跳过其他账号的原因。
+完整流程见 [docs/architecture.md](docs/architecture.md)。在“路由记录”页的决策详情中，可以查看每个请求选择某个账号的原因，以及跳过其他账号的原因。
 
 ## 安装
 
@@ -75,7 +75,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
          mode: shadow      # 仅记录决策；确认无误后改为 active
    ```
 
-4. 重启 CPA，打开[管理面板](#管理面板)。在 `shadow` 模式下，Activity 页显示插件*原本会*选择的账号。确认结果符合预期后，在管理面板的 Settings 页或 `config.yaml` 中设置 `mode: active`。
+4. 重启 CPA，打开[管理面板](#管理面板)。在 `shadow` 模式下，“路由记录”页显示插件*原本会*选择的账号。确认结果符合预期后，在管理面板的“设置”页或 `config.yaml` 中设置 `mode: active`。
 
 `priority` 决定插件的先后顺序，与账号无关。CPA 只使用优先级最高的调度插件。
 
@@ -104,7 +104,7 @@ plugins:
       mode: shadow
 ```
 
-`/CLIProxyAPI/plugins` 必须挂载到持久化的主机目录或 Docker 卷。修改部署配置后重启 CPA，再从商店安装 **Quota Router**。安装后打开管理面板，照常使用命令行客户端，并在 Activity 页检查决策。确认无误后，在 Settings 页切换为 `active`。
+`/CLIProxyAPI/plugins` 必须挂载到持久化的主机目录或 Docker 卷。修改部署配置后重启 CPA，再从商店安装 **Quota Router**。安装后打开管理面板，照常使用命令行客户端，并在“路由记录”页检查决策。确认无误后，在“设置”页切换为 `active`。
 
 `registry.json` 推送到 `main` 后，上述地址才会生效。仅有清单无法安装未发布的插件：商店从本仓库最新的 GitHub 正式版本下载二进制文件。
 
@@ -125,26 +125,28 @@ docker compose -f deploy/docker-compose.yml up -d
 
 打开 `http://<cpa-host>:8317/v0/resource/plugins/kpatdev-quota-router/index.html`，输入 CPA 的管理密钥。密钥仅保存在当前标签页的内存中，且只发送给 CPA 的管理 API。重新加载页面后需要再次输入。
 
+管理面板支持简体中文和英文，默认为简体中文。在侧边栏底部或登录页切换语言，所选语言保存在当前浏览器中。
+
 | 页面 | 内容 |
 |---|---|
-| Overview（总览） | 各服务商的账号健康状况、**下一个新会话**将使用的账号及原因、活动会话、下次重置时间 |
-| Accounts & Quotas（账号与额度） | 所有额度窗口及重置时间、消耗速度估算（按当前速度的耗尽时间）、单账号刷新、详情侧栏 |
-| Sessions（会话） | 已绑定的会话（哈希 ID）、账号、客户端、子代理层级、最近一次结果；可清除绑定 |
-| Activity（活动） | 路由决策及筛选；决策详情列出排序结果、每个被跳过的账号及原因 |
-| Usage（用量） | 最近 6 小时、24 小时或 7 天内各账号的请求数、失败数、令牌数、缓存读取、亲和命中和账号切换 |
-| Settings（设置） | 所有选项及校验、策略模拟器、导出已脱敏的状态 |
+| 总览 | 各服务商的账号健康状况、**下一个新会话**将使用的账号及原因、活动会话、下次重置时间 |
+| 账号与额度 | 所有额度窗口及重置时间、消耗速度估算（按当前速度的耗尽时间）、单账号刷新、详情侧栏 |
+| 会话 | 已绑定的会话（哈希 ID）、账号、客户端、子代理层级、最近一次结果；可清除绑定 |
+| 路由记录 | 路由决策及筛选；决策详情列出排序结果、每个被跳过的账号及原因 |
+| 用量 | 最近 6 小时、24 小时或 7 天内各账号的请求数、失败数、Token 数、缓存读取、亲和命中和账号切换 |
+| 设置 | 所有选项及校验、策略模拟器、导出已脱敏的状态 |
 
 支持浅色和深色主题，适配桌面端和移动端：
 
 | | |
 |---|---|
-| ![账号页](docs/screenshots/accounts-desktop-light.png) | ![活动页](docs/screenshots/activity-desktop-dark.png) |
-| ![用量页](docs/screenshots/usage-desktop-dark.png) | ![设置页](docs/screenshots/settings-desktop-light.png) |
+| ![账号页](docs/screenshots/zh-CN/accounts-desktop-light.png) | ![路由记录页](docs/screenshots/zh-CN/activity-desktop-dark.png) |
+| ![用量页](docs/screenshots/zh-CN/usage-desktop-dark.png) | ![设置页](docs/screenshots/zh-CN/settings-desktop-light.png) |
 
 <p>
-<img src="docs/screenshots/overview-mobile-dark.png" width="200" alt="移动端总览页">
-<img src="docs/screenshots/accounts-mobile-light.png" width="200" alt="移动端账号页">
-<img src="docs/screenshots/sessions-mobile-dark.png" width="200" alt="移动端会话页">
+<img src="docs/screenshots/zh-CN/overview-mobile-dark.png" width="200" alt="移动端总览页">
+<img src="docs/screenshots/zh-CN/accounts-mobile-light.png" width="200" alt="移动端账号页">
+<img src="docs/screenshots/zh-CN/sessions-mobile-dark.png" width="200" alt="移动端会话页">
 </p>
 
 设置通过 CPA 自身的 `PATCH /v0/management/plugins/kpatdev-quota-router/config` 保存，因此 `config.yaml` 始终是唯一的配置来源。CPA 无需重启即可重新加载插件，会话绑定和额度数据在重新加载后保留。
@@ -164,7 +166,7 @@ docker compose -f deploy/docker-compose.yml up -d
 | `account_alias` | `{}` | 账号 ID → 不超过 40 个字符 | 管理面板中的显示名称 |
 | `new_session_min_remaining` | `5` | 0–50 | 剩余额度百分比下限；有其他就绪账号时，低于该值的账号不接收新会话 |
 | `pressure_min_hours` | `0.5` | 0.1–24 | `quota_pressure` 中距重置小时数的下限 |
-| `balanced_five_hour_soft_limit` | `85` | 50–100 | 五小时用量百分比软上限；超过后，`balanced` 将账号排在最后 |
+| `balanced_five_hour_soft_limit` | `85` | 50–100 | 5-hour 额度已用百分比的软上限；超过后，`balanced` 将账号排在最后 |
 | `schedule_across_priorities` | `true` | 布尔值 | 允许 CPA 提供较低优先级层级的账号，供插件故障转移 |
 | `affinity_enabled` | `true` | 布尔值 | 使会话固定使用同一账号 |
 | `affinity_ttl` | `3h` | 5m–168h | 绑定在空闲多长时间后过期 |
@@ -179,7 +181,7 @@ docker compose -f deploy/docker-compose.yml up -d
 | `max_age` | `10m` | `poll_interval`–1h | 超过该时长的额度数据视为过期，不用于新会话 |
 | `request_timeout` | `10s` | 1s–30s | 单次额度请求的超时时间 |
 | `state_dir` | `plugins/kpatdev-quota-router-data` | 路径 | 持久化状态目录 |
-| `activity_retention` | `1000` | 100–20000 | Activity 页保留的路由决策数量 |
+| `activity_retention` | `1000` | 100–20000 | “路由记录”页保留的决策数量 |
 | `history_retention` | `168h` | 1h–720h | 用于图表和消耗速度估算的用量与额度历史的保留时长 |
 
 `rebind_policy`：
@@ -280,6 +282,7 @@ python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化�
 - 构建和测试目标支持 `TARGET` 参数：`linux_amd64`（默认）、`linux_arm64`、`darwin_amd64`、`darwin_arm64` 或 `windows_amd64`。Linux 和 Windows 版本在固定版本的 Docker 镜像中构建；macOS 版本需要在 macOS 主机上构建。`CPA_VERSION` 指定主机测试下载的 CPA 版本（默认 8.0.27），下载后会校验其校验和。
 - 如果主机的模型目录不再包含 `gpt-5.5`，使用 `make host-test CPA_VERSION=8.1.25 CPA_TEST_CODEX_MODEL=gpt-6.3-astra` 指定受支持的 Codex 模型。默认值仍为 `gpt-5.5`。
 - 所有集成测试均使用模拟凭据和本地 TLS 测试服务，并禁用网络，不会访问真实的服务商。`make demo` 和管理面板截图（`cd web && node scripts/screenshots.mjs`）使用相同的测试服务。
+- 管理面板的界面文字以英文原文为键，中文译文位于 `web/src/locales/zh-CN.ts`，设置项说明的译文位于 `internal/config/zh-CN.json`。缺少译文时测试失败，界面显示英文原文。
 - 设计文档：[规格说明](docs/spec/quota-session-scheduler.md)、[架构](docs/architecture.md)、[架构决策记录](docs/adr)、[术语表](GLOSSARY.md)。
 
 ### Intel Mac
