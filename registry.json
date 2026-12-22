@@ -6,8 +6,8 @@
       "name": "Quota Router",
       "description": "Quota-aware routing and session affinity for Claude and Codex OAuth accounts, with a built-in dashboard.",
       "author": "kpatdev",
-      "repository": "https://github.com/kpatdev/quota-router",
-      "homepage": "https://github.com/kpatdev/quota-router",
+      "repository": "https://github.com/sheyestherrr/quota-router",
+      "homepage": "https://github.com/sheyestherrr/quota-router",
       "license": "MIT",
       "tags": ["Scheduler", "Quota", "Claude", "Codex", "Management"]
     }

@@ -183,7 +183,7 @@ func registration(cfg config.Config) any {
 		pluginabi.SchemaVersion,
 		pluginapi.Metadata{
 			Name: config.PluginID, Version: Version, Author: "kpatdev (fork of Shreyash/webdevcaptain's quota-reset-router)",
-			GitHubRepository: "https://github.com/kpatdev/quota-router", ConfigFields: fields,
+			GitHubRepository: "https://github.com/sheyestherrr/quota-router", ConfigFields: fields,
 		},
 		map[string]bool{
 			"scheduler":                   true,
