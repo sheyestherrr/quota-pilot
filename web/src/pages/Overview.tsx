@@ -5,7 +5,7 @@ import { AccountDrawer } from "../components/AccountDrawer";
 import { AccountTable } from "../components/AccountTable";
 import { IconStar } from "../components/icons";
 import { Empty, Pill, ProviderMark, providerName, Skeleton } from "../components/ui";
-import { absolute, duration, policyName, rankReason, reason, relative } from "../format";
+import { absolute, duration, policyName, rankReason, reason, until } from "../format";
 import { toast } from "../hooks";
 import { errorText, getLang, list as joinList, rich, t, tn } from "../i18n";
 import type { Account, NextUp, Overview, Provider } from "../types";
@@ -176,7 +176,7 @@ function NextPanel({ n, accounts, now }: { n: NextUp | undefined; accounts: Acco
               : t("Not considered: {accounts}", { accounts: skippedText })}
           </div>
         )}
-        {top?.next_reset && <div className="faint" style={{ fontSize: 12 }}>{t("Applies to new sessions only. Usable quota on this account resets {time}.", { time: relative(top.next_reset, now) })}</div>}
+        {top?.next_reset && <div className="faint" style={{ fontSize: 12 }}>{t("Applies to new sessions only. Usable quota on this account resets {time}.", { time: until(top.next_reset, now) })}</div>}
       </div>
     </div>
   );

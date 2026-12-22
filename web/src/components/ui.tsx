@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { band, clampPct, pct, reason, relative, absolute, windowName } from "../format";
+import { band, clampPct, pct, reason, relative, absolute, until, windowName } from "../format";
 import { rich, t, tn } from "../i18n";
 import type { Account, BurnEstimate, Provider, QuotaWindow } from "../types";
 import { IconAlert, IconChevron, IconClose, IconInfo } from "./icons";
@@ -66,7 +66,7 @@ export function QuotaMeter({ w, label, now, compact }: { w: QuotaWindow | undefi
   const sub = w.reset_passed
     ? t("Reset passed · awaiting data")
     : w.resets_at
-      ? t("Resets {time}", { time: relative(w.resets_at, now) })
+      ? t("Resets {time}", { time: until(w.resets_at, now) })
       : remaining >= 100
         ? t("No usage this window")
         : t("Reset time not reported");
@@ -133,7 +133,7 @@ export function BurnLine({ e, w, now }: { e: BurnEstimate | undefined; w: QuotaW
   return (
     <div className="estimate">
       {e.depletes_before_reset
-        ? rich("Burning {rate} · runs out {time}, before the {window} reset", { rate, time: <b>{relative(e.depletes_at, now)}</b>, window: windowName(w.key) })
+        ? rich("Burning {rate} · runs out {time}, before the {window} reset", { rate, time: <b>{until(e.depletes_at, now)}</b>, window: windowName(w.key) })
         : rich("Burning {rate} · lasts to reset with {percent} left", { rate, percent: <b>{pct(e.unused_at_reset_percent)}</b> })}
       <span className="est-tag">{t("estimate")}</span>
     </div>

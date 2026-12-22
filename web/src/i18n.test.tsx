@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { App } from "./App";
-import { duration, goDuration, reason, relative } from "./format";
+import { duration, goDuration, reason, relative, until } from "./format";
 import { getLang, list, rich, setLang, t, tn } from "./i18n";
 import { fieldError } from "./settingsApi";
 
@@ -74,7 +74,10 @@ describe("Chinese formatting", () => {
     expect(relative("2026-10-13T15:20:00Z", NOW)).toBe("3 小时 20 分后");
     expect(relative("2026-10-13T11:56:00Z", NOW)).toBe("4 分钟前");
     expect(relative("2026-10-13T11:59:58Z", NOW)).toBe("刚刚");
-    expect(relative("2026-10-13T12:00:02Z", NOW)).toBe("即将");
+    // Fresh data can be stamped slightly ahead of the interface clock.
+    expect(relative("2026-10-13T12:00:02Z", NOW)).toBe("刚刚");
+    expect(until("2026-10-13T12:00:02Z", NOW)).toBe("即将");
+    expect(until("2026-10-13T15:20:00Z", NOW)).toBe("3 小时 20 分后");
     expect(goDuration("3h0m0s")).toBe("3 小时");
     expect(goDuration("1h30m0s")).toBe("1 小时 30 分");
   });

@@ -3,7 +3,7 @@ import type { PageProps } from "../App";
 import { request } from "../api";
 import { Banner, Dialog, Empty, Pill, ProviderMark, providerName, Skeleton, SortHeader, type SortDir } from "../components/ui";
 import { usePoll, toast } from "../hooks";
-import { absolute, goDuration, reason, relative } from "../format";
+import { absolute, goDuration, reason, relative, until } from "../format";
 import { errorText, rich, t, tn } from "../i18n";
 import type { SessionRow } from "../types";
 
@@ -175,7 +175,7 @@ export function SessionsPage({ provider, search, now }: PageProps) {
                         <Pill tone="good">{t("Bound")}</Pill>
                       )}
                     </td>
-                    <td data-label={t("Expires")} className="nowrap num hide-md" title={absolute(row.expires_at)}>{relative(row.expires_at, now)}</td>
+                    <td data-label={t("Expires")} className="nowrap num hide-md" title={absolute(row.expires_at)}>{until(row.expires_at, now)}</td>
                     <td data-label="" className="right">
                       <button
                         className="btn sm ghost"

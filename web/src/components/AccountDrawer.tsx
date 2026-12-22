@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ApiError, request } from "../api";
-import { absolute, label, pct, reason, relative, windowLabel } from "../format";
+import { absolute, label, pct, reason, relative, until, windowLabel } from "../format";
 import { toast } from "../hooks";
 import { errorText, getLang, list, msg, t } from "../i18n";
 import { applySettings, fieldError } from "../settingsApi";
@@ -133,7 +133,7 @@ export function AccountDrawer({ a, now, onClose, onChanged }: { a: Account; now:
           <dt>{t("Last live observation")}</dt>
           <dd>{relative(a.last_observed_at, now)}</dd>
           <dt>{t("Next poll")}</dt>
-          <dd>{a.next_poll_at ? relative(a.next_poll_at, now) : t("not polled (custom endpoint, runtime-only, or disabled)")}</dd>
+          <dd>{a.next_poll_at ? until(a.next_poll_at, now) : t("not polled (custom endpoint, runtime-only, or disabled)")}</dd>
           {a.poll_error && (<><dt>{t("Last poll error")}</dt><dd className="mono">{a.poll_error}</dd></>)}
           <dt>{t("Credential ID")}</dt>
           <dd className="mono">{a.id}</dd>

@@ -46,13 +46,21 @@ export function duration(ms: number): string {
 }
 
 /** "in 3h 20m" / "4m ago". */
-export function relative(iso: string | undefined | null, now: number): string {
+export function relative(iso: string | undefined | null, now: number, near = t("now")): string {
   if (!iso) return "—";
   const at = Date.parse(iso);
   if (Number.isNaN(at)) return "—";
   const diff = at - now;
-  if (Math.abs(diff) < 5000) return diff > 0 ? t("now @future") : t("now");
+  if (Math.abs(diff) < 5000) return near;
   return diff > 0 ? t("in {duration}", { duration: duration(diff) }) : t("{duration} ago", { duration: duration(-diff) });
+}
+
+/**
+ * relative() for upcoming events. Fresh data can be stamped slightly ahead of the
+ * shared clock, so the sign of a small difference does not tell past from future.
+ */
+export function until(iso: string | undefined | null, now: number): string {
+  return relative(iso, now, t("now @future"));
 }
 
 const formats = new Map<string, Intl.DateTimeFormat>();

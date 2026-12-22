@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { absolute, label, relative, reason, windowLabel } from "../format";
+import { absolute, label, relative, reason, until, windowLabel } from "../format";
 import { t } from "../i18n";
 import type { Account } from "../types";
 import { IconRefresh, IconStar } from "./icons";
@@ -117,7 +117,7 @@ export function AccountTable({
                   </td>
                 )}
                 <td data-label={t("Next reset")} className="nowrap">
-                  <div className="num">{a.next_reset ? relative(a.next_reset, now) : "—"}</div>
+                  <div className="num">{a.next_reset ? until(a.next_reset, now) : "—"}</div>
                   <div className="faint num" style={{ fontSize: 11.5 }}>{absolute(a.next_reset)}{a.expiring_soon && <span style={{ color: "var(--warning)" }}> · {t("use soon")}</span>}</div>
                 </td>
                 <td data-label={t("Sessions")} className="right num">{a.active_sessions}</td>
