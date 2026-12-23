@@ -347,7 +347,7 @@ python3 tests/docker_persistence.py <lib.so> # official Docker image persistence
 
 Stock Go on macOS amd64 keeps each thread's current goroutine in one fixed thread-local slot, slot 6, which every Go runtime in a process shares. CPA is itself a Go program, so a plugin built with stock Go crashes it at startup (`fatal error: addspecial on invalid pointer`). Linux, Windows, and Apple silicon give each runtime its own slot.
 
-The `darwin_amd64` library is built with Go 1.26.10 plus [`scripts/go-tls-slot.patch`](scripts/go-tls-slot.patch), which moves the plugin's runtime to slot 11 (also reserved by Apple, otherwise unused). The toolchain is built from checksum-verified upstream source, and the build fails if any goroutine access in the library still uses slot 6.
+The `darwin_amd64` library is built with Go 1.26.12 plus [`scripts/go-tls-slot.patch`](scripts/go-tls-slot.patch), which moves the plugin's runtime to slot 11 (also reserved by Apple, otherwise unused). The toolchain is built from checksum-verified upstream source, and the build fails if any goroutine access in the library still uses slot 6.
 
 ## Release
 

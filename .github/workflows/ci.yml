@@ -125,7 +125,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: 1.26.10
+          go-version: 1.26.12
           cache: false
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
@@ -151,7 +151,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: 1.26.10
+          go-version: 1.26.12
           cache: false
       - run: make test build zip load-test
       # macOS stand-in for the Linux test container: pin the quota hosts to the local fixture and trust its certificate.

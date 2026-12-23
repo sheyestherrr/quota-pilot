@@ -46,9 +46,9 @@ The plugin needs CPA v8.1.30 or later, the first release with plugin ABI v2 and 
 
 | Target | Built | Notes |
 |---|---|---|
-| linux_amd64 | yes (`file`: ELF x86-64) | host Go 1.26.10; the pinned `golang:1.26.10-bookworm` image runs in CI |
+| linux_amd64 | yes (`file`: ELF x86-64) | host Go 1.26.12; the pinned `golang:1.26.12-bookworm` image runs in CI |
 | linux_arm64 | CI | pinned image |
-| darwin_arm64 | CI | Go 1.26.10 |
+| darwin_arm64 | CI | Go 1.26.12 |
 | darwin_amd64 | CI | patched Go toolchain (TSD slot 11), checked by `otool` |
 | windows_amd64 | CI | MinGW-w64 10.0.0-3 in the pinned image |
 

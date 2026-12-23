@@ -202,8 +202,8 @@ limitations under the License.
 
 ## Go standard library and runtime
 
-- Toolchain: go1.26.10
-- Also covers the modules `golang.org/x/net` v0.62.0 and, in Windows builds, `golang.org/x/sys` v0.49.0, which carry the same license text.
+- Toolchain: go1.26.12
+- Also covers the modules `golang.org/x/net` v0.64.0 and, in Windows builds, `golang.org/x/sys` v0.50.0, which carry the same license text.
 - `darwin_amd64` builds apply `scripts/go-tls-slot.patch`, which moves the runtime's goroutine pointer from thread-local slot 6 to slot 11.
 - License: BSD-3-Clause
 

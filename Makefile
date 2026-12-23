@@ -1,7 +1,7 @@
-IMAGE := golang:1.26.10-bookworm@sha256:5de7c99eb78ca5e515a4c340235d0955ec5964a5071c492c15503d7c267da473
-GO_VERSION := 1.26.10
+IMAGE := golang:1.26.12-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0
+GO_VERSION := 1.26.12
 # SHA-256 of https://go.dev/dl/go$(GO_VERSION).src.tar.gz, the source of the patched darwin_amd64 toolchain.
-GO_SRC_SHA256 := fd63e883ba2f2bfca93c1646b31ebef63e2b1e4d2b317c9789d976a68d81f36f
+GO_SRC_SHA256 := 7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01
 CPA_VERSION := 8.1.36
 PLUGIN := quota-pilot
 VERSION := $(shell sed -n 's/^const Version = "\(.*\)"/\1/p' internal/plugin/runtime.go)

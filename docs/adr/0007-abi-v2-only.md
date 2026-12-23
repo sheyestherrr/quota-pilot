@@ -17,7 +17,7 @@ Consequences:
 - Calls are typed. `Runtime.Handle` decodes requests through a `Request` interface,
   so tests can use JSON in place of the binary encoding.
 - The SDK's `native` package owns the C boundary; the plugin has no C code.
-- The SDK requires Go 1.26.10.
+- The SDK requires Go 1.26.10 or later.
 
 Rejected: exporting both entry points. CPA picks v2 when it is present, so the ABI 1
 path would only run on hosts that nobody here uses or tests.

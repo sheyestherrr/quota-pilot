@@ -340,7 +340,7 @@ python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化�
 
 在 macOS amd64 上，标准 Go 将每个线程的当前 goroutine 保存在固定的线程本地存储槽位 6 中，同一进程内的所有 Go 运行时共用该槽位。CPA 本身是 Go 程序，因此使用标准 Go 构建的插件会使 CPA 在启动时崩溃（`fatal error: addspecial on invalid pointer`）。在 Linux、Windows 和 Apple 芯片上，每个运行时使用独立的槽位。
 
-`darwin_amd64` 动态库使用 Go 1.26.10 和 [`scripts/go-tls-slot.patch`](scripts/go-tls-slot.patch) 构建。该补丁将插件的运行时移至槽位 11，该槽位同样由 Apple 保留，目前未被使用。工具链由通过校验和验证的上游源码构建。如果动态库中仍有 goroutine 访问使用槽位 6，构建会失败。
+`darwin_amd64` 动态库使用 Go 1.26.12 和 [`scripts/go-tls-slot.patch`](scripts/go-tls-slot.patch) 构建。该补丁将插件的运行时移至槽位 11，该槽位同样由 Apple 保留，目前未被使用。工具链由通过校验和验证的上游源码构建。如果动态库中仍有 goroutine 访问使用槽位 6，构建会失败。
 
 ## 发布
 

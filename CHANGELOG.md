@@ -22,6 +22,10 @@ The first release of this fork under its own plugin ID. It can be installed next
 
 - Accounts are known within seconds after CPA starts instead of after about 30 s. Until then, a restart showed every account as removed, and a session whose account was briefly unavailable could move to another account for good.
 
+### Security
+
+- Built with Go 1.26.12 and `golang.org/x/net` v0.64.0, which fix GO-2026-6859, GO-2026-7049, GO-2026-7051, and GO-2026-7052.
+
 ### Tests
 
 - The host smoke test checks ID mapping across turns, streaming, and a CPA restart.
