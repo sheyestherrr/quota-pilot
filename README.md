@@ -7,7 +7,7 @@ quota-pilot 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)（CP
 - **额度感知：** 读取每个账号的 5-hour、Weekly、Monthly 额度窗口，以及按模型（Sonnet、Opus 等）划分的额度窗口。新会话默认分配给 Weekly 额度最早重置的账号，也可以改用其他策略。
 - **会话感知：** 同一 Claude Code 或 Codex 会话（包括其子代理）的请求使用同一账号，以保持提示词缓存有效。额度变化不会使进行中的会话切换账号。
 - **故障感知：** 处理 401/403、429、5xx，以及已移除或已停用的凭据。发生网络错误时先在原账号重试；临时故障只对当前请求进行故障转移；只有确认的持续性故障才会使会话更换账号。
-- **ID 映射（可选）：** 客户端与 Claude 使用不同的工具 ID、消息 ID 和容器 ID，前缀和长度保持不变，下一轮请求中自动还原。默认关闭。
+- **ID 映射（可选）：** 客户端与 Claude 使用不同的 ID（工具、消息、会话、设备、请求等），格式保持不变，下一轮请求中自动还原。默认关闭。
 - **无需修改 CPA：** 以 CPA 原生插件形式运行（ABI v2、schema 16），可由官方 CPA v8.1.30 及更高版本直接加载。
 
 - **作者：** sheyestherrr（派生自 [kpatdev/quota-router](https://github.com/kpatdev/quota-router)，后者派生自 Shreyash/[webdevcaptain](https://github.com/webdevcaptain) 的 quota-reset-router）
@@ -212,14 +212,27 @@ request-retry: 3
 - HTTP 代理以错误状态码拒绝连接（例如 502）时不重试，因为 CPA 不将其视为网络错误。SOCKS5 代理不受影响。
 - 同一请求的多次尝试只计为一次失败。账号在 5 分钟内累计 3 次失败后暂停使用 1 分钟，反复出现时逐次延长，最长 10 分钟。
 
-`id_mapping` 使客户端与上游使用不同的工具 ID、消息 ID 和容器 ID：
+`id_mapping` 使客户端与上游使用不同的 ID，避免通过相同的 ID 将两端的记录对应起来，也避免多个账号因相同的会话 ID 或设备 ID 被关联。上游签发的 ID 在下一轮请求中还原：
 
 | 步骤 | 客户端 | 上游 |
 |---|---|---|
 | 上游返回工具调用 | 收到 `toolu_01roLg1HNrPF1Q6BghqKWqry` | 发出 `toolu_01D7FLrfh4GYq7yT1ULFeyMV` |
 | 客户端在下一轮带回 | 发出 `toolu_01roLg1HNrPF1Q6BghqKWqry` | 收到 `toolu_01D7FLrfh4GYq7yT1ULFeyMV` |
 
-- 除上述 ID 外，请求和响应的内容不变。Codex 不受影响。
+处理范围：
+
+| ID | 位置 | 处理方式 |
+|---|---|---|
+| 工具、消息、容器 | 请求和响应的正文 | 映射，下一轮还原 |
+| 会话、子代理、远程会话和远程容器 | 请求头 `X-Claude-*-Id`、`metadata.user_id` | 映射 |
+| 设备、账号 | `metadata.user_id` | 映射；对于 OAuth 账号，CPA 随后替换为账号自身的值 |
+| 提示词、客户端请求 | `X-Claude-Code-Prompt-Id`、`X-Client-Request-Id`、计费标签 `cc_prompt_id` | 映射 |
+| 上游请求 | 错误事件的 `request_id`、计费标签 `cc_prev_req` | 映射 |
+| 上游请求、组织、工作区、用户档案 | 响应头 `request-id`、`x-request-id`、`x-amzn-requestid`、`cf-ray`、`anthropic-organization-id`、`anthropic-workspace-id`、`anthropic-user-profile-id` | 移除 |
+
+- 除上述内容外，请求和响应保持不变。Codex 不受影响。
+- 对话文字、工具输入和工具输出中的 ID 不处理，例如文件路径中的会话 ID。Claude Code 任务通知中的工具 ID 除外。
+- CPA 的用量记录显示映射后的会话 ID。插件的会话亲和与路由记录不受影响。
 - 更改 `id_mapping` 或 `id_mapping_per_account` 后，请新建会话。进行中的会话可能返回 400。
 - 映射使用状态目录中的密钥文件 `idmap.key`，首次启用时自动生成。请备份该文件：丢失后，进行中的会话无法继续使用。
 - 密钥文件无法使用时，插件拒绝 Claude 请求，管理面板显示原因。
@@ -308,7 +321,7 @@ CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁�
 - CPA 的 Home 调度会绕过插件调度器。
 - 绑定仅在单个 CPA 实例内有效。
 - 额度接口不是公开 API。
-- ID 映射尚未使用真实账号验证。正文中只处理 Claude Code 任务通知里的工具 ID，不处理其他文字、错误信息和响应头中的 ID。
+- ID 映射尚未使用真实账号验证。它不处理对话文字、工具输入和工具输出中的 ID，也不处理 4xx 和 5xx 错误响应。
 
 完整说明见 [docs/limitations.md](docs/limitations.md)。
 

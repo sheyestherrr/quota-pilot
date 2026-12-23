@@ -30,7 +30,7 @@
 
 **Policy** — the ranking for new sessions: reset-first, quota-pressure, balanced, manual-priority. The config key is `strategy` (kept for compatibility); `rebind_policy` is unrelated and governs when a session moves.
 
-**ID mapping** — giving the client and the upstream different tool, message, and container IDs in a Claude conversation. IDs are encrypted on the way upstream and decrypted (*restored*) on the way back. In code: `idmap`; the setting is `id_mapping`. Unrelated to account aliases and session keys.
+**ID mapping** — giving the client and the upstream different IDs in a Claude conversation: those of tools, messages, containers, and requests, and those the client issues (sessions, subagents, devices, prompts). IDs are encrypted on the way upstream and decrypted (*restored*) on the way back. In code: `idmap`; the setting is `id_mapping`. Unrelated to account aliases and session keys.
 
 **Decision** — the record of one pick: outcome, chosen account, ranked and skipped candidates with reasons.
 

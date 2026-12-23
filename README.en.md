@@ -7,7 +7,7 @@ A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) scheduler pl
 - **Quota-aware:** it reads each account's five-hour, weekly, monthly, and per-model (Sonnet/Opus/…) windows. New sessions go to the account whose weekly quota resets soonest, or to another policy you choose.
 - **Session-aware:** requests from the same Claude Code or Codex session (and its subagents) stay on the same account, so prompt caches stay warm and a quota change never moves an active conversation.
 - **Failure-aware:** handles 401/403, 429, 5xx, and removed or disabled credentials. Network errors are retried on the same account first. Temporary failures fail over for one request; only confirmed, lasting failures move a session.
-- **ID mapping (optional):** clients and Claude see different tool, message, and container IDs with the same prefix and length, restored automatically in the next turn. Off by default.
+- **ID mapping (optional):** clients and Claude see different IDs of the same form (tools, messages, sessions, devices, requests, and more), restored automatically in the next turn. Off by default.
 - **No core fork:** a native CPA plugin (ABI v2, schema 16), loaded by stock CPA v8.1.30 and later.
 
 - **Author:** sheyestherrr (fork of [kpatdev/quota-router](https://github.com/kpatdev/quota-router), itself a fork of Shreyash/[webdevcaptain](https://github.com/webdevcaptain)'s quota-reset-router)
@@ -219,14 +219,27 @@ request-retry: 3
 - An HTTP proxy that refuses a connection with an error status, such as 502, is not retried, because CPA does not treat it as a network error. SOCKS5 proxies are not affected.
 - All attempts of one request count as one failure. After 3 failures within 5 minutes the account is paused for 1 minute, longer if it happens again, up to 10 minutes.
 
-`id_mapping` gives the client and the upstream different tool, message, and container IDs:
+`id_mapping` gives the client and the upstream different IDs, so that records on both sides cannot be matched by an ID, and several accounts cannot be linked by the same session or device ID. IDs that the upstream issued are restored in the next turn:
 
 | Step | Client | Upstream |
 |---|---|---|
 | The upstream returns a tool call | receives `toolu_01roLg1HNrPF1Q6BghqKWqry` | sends `toolu_01D7FLrfh4GYq7yT1ULFeyMV` |
 | The client returns it in the next turn | sends `toolu_01roLg1HNrPF1Q6BghqKWqry` | receives `toolu_01D7FLrfh4GYq7yT1ULFeyMV` |
 
-- Everything except these IDs stays unchanged. Codex is not affected.
+What is covered:
+
+| ID | Where | Treatment |
+|---|---|---|
+| tool, message, container | request and response bodies | mapped, restored in the next turn |
+| session, subagent, remote session, remote container | request headers `X-Claude-*-Id`, `metadata.user_id` | mapped |
+| device, account | `metadata.user_id` | mapped; for OAuth accounts CPA then puts in the account's own values |
+| prompt, client request | `X-Claude-Code-Prompt-Id`, `X-Client-Request-Id`, billing tag `cc_prompt_id` | mapped |
+| upstream request | `request_id` of error events, billing tag `cc_prev_req` | mapped |
+| upstream request, organization, workspace, user profile | response headers `request-id`, `x-request-id`, `x-amzn-requestid`, `cf-ray`, `anthropic-organization-id`, `anthropic-workspace-id`, `anthropic-user-profile-id` | removed |
+
+- Everything else in requests and responses stays unchanged. Codex is not affected.
+- IDs in conversation text, tool input, and tool output are left alone, such as a session ID in a file path. The tool ID in Claude Code's task notifications is the exception.
+- CPA's usage records show the mapped session IDs. The plugin's session affinity and activity view are not affected.
 - Start new conversations after changing `id_mapping` or `id_mapping_per_account`. Running ones may fail with a 400.
 - The mapping uses the key file `idmap.key` in the state directory, created when the mapping is first turned on. Back it up: without it, running conversations cannot continue.
 - While the key file cannot be used, the plugin refuses Claude requests and the dashboard shows the reason.
@@ -315,7 +328,7 @@ The short list:
 - CPA Home dispatch bypasses plugin schedulers.
 - Bindings are per CPA instance.
 - The quota endpoints are not public APIs.
-- ID mapping has not been verified with real accounts. In message text it covers only the tool ID of Claude Code's task notifications, and it does not cover IDs in error messages or response headers.
+- ID mapping has not been verified with real accounts. It does not cover IDs in conversation text, tool input, and tool output, or 4xx and 5xx error responses.
 
 [docs/limitations.md](docs/limitations.md) has the full report.
 

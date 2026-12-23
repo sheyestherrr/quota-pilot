@@ -177,8 +177,8 @@ rate-limited manual refresh.
 
 ## ID mapping
 
-Off by default (`id_mapping`). When on, the client and the upstream see different tool,
-message, and container IDs in Claude conversations (ADR 0008). It is independent of
+Off by default (`id_mapping`). When on, the client and the upstream see different IDs in
+Claude conversations (ADR 0008). It is independent of
 `mode`: requests are mapped in shadow mode too. The code is in `internal/idmap`
 (algorithm, key file, locating IDs) and `internal/plugin/mapping.go` (CPA's hooks).
 
@@ -189,9 +189,9 @@ client ← CPA ←───────────────── plugin: de
 
 | Hook | What is mapped |
 |---|---|
-| `request.intercept_after` | in `messages[].content[]`: `id` of blocks whose type ends in `tool_use`, `tool_use_id`, `caller.tool_id`; `thread.previous_message_id`; `diagnostics.previous_message_id`; `container`; `<tool-use-id>…</tool-use-id>` in the text of user and system messages |
-| `response.intercept_after` | the message `id`, `container.id`, and the same fields in `content[]` |
-| `response.intercept_stream_chunk` | the same fields in `message_start`, `content_block_start`, and `message_delta` events |
+| `request.intercept_after` | in `messages[].content[]`: `id` of blocks whose type ends in `tool_use`, `tool_use_id`, `caller.tool_id`; `thread.previous_message_id`; `diagnostics.previous_message_id`; `container`; `<tool-use-id>…</tool-use-id>` in the text of user and system messages; ID members of `metadata.user_id`; `cc_*_id` and `cc_prev_req` in the billing line of `system`; the headers `X-Claude-*-Id` and `X-Client-Request-Id` |
+| `response.intercept_after` | the message `id`, `container.id`, and the same fields in `content[]`; `request_id` of an error. Headers that name the request or the account are removed |
+| `response.intercept_stream_chunk` | the same fields in `message_start`, `content_block_start`, and `message_delta` events; `request_id` of `error` events; the headers, before the first event |
 
 - **One direction each way.** Requests are always encrypted, responses always decrypted.
   The plugin never has to know whether it has seen an ID before.
@@ -207,6 +207,9 @@ client ← CPA ←───────────────── plugin: de
   until `request.complete`, or for an hour without activity. Changing the settings does
   not affect how a running request is restored, except that CPA stops calling the hooks
   once `id_mapping` is off.
+- **Usage records name the mapped session.** CPA reads the session from the headers that
+  the hook returned. The plugin keeps a map from each mapped session identity to the
+  client's for 24 hours and translates it back before it attributes the result.
 - **Failures end the request.** CPA ignores interceptor errors and would send the
   client's IDs. If the key cannot be used, or the account or request ID is missing, the
   plugin terminates the request with a 500. The dashboard shows why a key cannot be used;

@@ -24,7 +24,7 @@ import (
 )
 
 // Version is the plugin release version.
-const Version = "2.0.2"
+const Version = "2.1.0"
 
 const (
 	rosterEvery    = 30 * time.Second
@@ -631,7 +631,7 @@ func (p *Runtime) Usage(rec pluginapi.UsageRecord) {
 	if !rec.Failed && o.Status == 0 {
 		o.Status = http.StatusOK
 	}
-	o.Session, o.HasSession = session.FromUsage(rec.SessionID, rec.ParentSessionID, rec.APIKey)
+	o.Session, o.HasSession = session.FromUsage(p.mapping.clientSession(rec.SessionID), p.mapping.clientSession(rec.ParentSessionID), rec.APIKey)
 	r.Observe(o)
 	p.wakePoller()
 	d := rec.Detail

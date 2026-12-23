@@ -34,6 +34,10 @@ CODEX = ["xa", "xb"]
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 CLIENT_KEY = "synthetic-client-key"
 MGMT_KEY = "synthetic-management-key"
+SESSION = "3f2a9c1e-7b4d-4e21-9a6f-0c5d8e7b1a23"
+AGENT = "a1b2c3d4e5f607182"
+PROMPT = "9d1f7c52-0b3e-4c88-8f10-2a6b4e9d7c31"
+REQUEST_ID = "req_011CSHoEeqs5C35K2UUqR7Fy"
 
 
 def now():
@@ -52,6 +56,8 @@ class Fixture:
         self.drop_once = set()  # one connection closed without a response, then normal
         self.tool_ids = []  # tool call IDs issued by the fixture
         self.received = None  # last Claude request body
+        self.received_headers = {}
+        self.stream_error = False  # end Claude streams with an error event
         self.errors = []
 
     def reset_at(self, account):
@@ -165,11 +171,11 @@ def handler(fx):
             message = {"id": "msg_synthetic", "type": "message", "role": "assistant", "model": CLAUDE_MODEL,
                        "content": [{"type": "text", "text": account}], "stop_reason": "end_turn", "stop_sequence": None,
                        "usage": {"input_tokens": 3, "output_tokens": 1, "cache_read_input_tokens": 900, "cache_creation_input_tokens": 10}}
-            fx.received = body
+            fx.received, fx.received_headers = body, dict(self.headers.items())
             if body.get("tools"):
                 fx.tool_ids.append("toolu_01" + "".join(random.choices(BASE58, k=21)).rjust(22, "1"))
                 message["content"].append({"type": "tool_use", "id": fx.tool_ids[-1], "name": "Read", "input": {}})
-            headers = self.claude_headers(account)
+            headers = self.claude_headers(account) | {"Request-Id": REQUEST_ID, "Anthropic-Organization-Id": "synthetic-organization"}
             if not body.get("stream"):
                 return self.send(200, message, headers)
             start = dict(message, content=[], stop_reason=None)
@@ -184,6 +190,8 @@ def handler(fx):
                 ("message_delta", {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 1}}),
                 ("message_stop", {"type": "message_stop"}),
             ]
+            if fx.stream_error:
+                events[-2:] = [("error", {"type": "error", "error": {"type": "overloaded_error", "message": "synthetic"}, "request_id": REQUEST_ID})]
             raw = "".join("event: " + e + "\ndata: " + json.dumps(p) + "\n\n" for e, p in events).encode()
             self.send(200, raw, headers, "text/event-stream")
 
@@ -313,6 +321,7 @@ remote-management:
 routing:
   strategy: fill-first
 request-retry: 3
+passthrough-headers: true
 max-retry-credentials: 0
 max-retry-interval: 1
 plugins:
@@ -345,6 +354,30 @@ plugins:
                 "model": CLAUDE_MODEL, "max_tokens": 16, "stream": stream, "tools": [{"name": "Read", "input_schema": {"type": "object"}}],
                 "messages": [{"role": "user", "content": "Synthetic tool test"}, *history]}, CLIENT_KEY, {"X-Claude-Code-Session-Id": f"tools-{stream}"})
             return re.search(r'"id":\s*"(toolu_[^"]+)"', raw.decode())[1]
+
+        def identified(agent=None, stream=False):
+            """Sends what CPA recognizes as native Claude Code, whose identity fields it forwards. Returns the
+            account, the response, and what the upstream got."""
+            headers = {"User-Agent": "claude-cli/2.1.351 (external, cli)", "X-App": "cli", "Anthropic-Beta": "claude-code-20250219,interleaved-thinking-2025-05-14",
+                       "X-Claude-Code-Session-Id": SESSION, "X-Client-Request-Id": PROMPT, "X-Claude-Code-Prompt-Id": PROMPT, **({"X-Claude-Code-Agent-Id": agent} if agent else {})}
+            user = {"device_id": "0123456789abcdef" * 4, "account_uuid": "", "session_id": SESSION}
+            _, got, raw = host.request("/v1/messages", "POST", {
+                "model": CLAUDE_MODEL, "max_tokens": 16, "stream": stream, "messages": [{"role": "user", "content": "Synthetic identity test"}],
+                "system": [{"type": "text", "text": f"x-anthropic-billing-header: cc_version=2.1.351.a1b; cc_entrypoint=cli; cch=00000; cc_prompt_id={PROMPT};"}],
+                "metadata": {"user_id": json.dumps(user, separators=(",", ":"))}}, CLIENT_KEY, headers, raw=True)
+            return fx.last(), json.dumps({k.lower(): v for k, v in got.items()}) + raw.decode(), json.dumps([fx.received, fx.received_headers])
+
+        def seen_session():
+            """The session ID that the upstream got; header and metadata must agree."""
+            session = {k.lower(): v for k, v in fx.received_headers.items()}["x-claude-code-session-id"]
+            assert json.loads(fx.received["metadata"]["user_id"])["session_id"] == session, fx.received
+            return session
+
+        def claude_sessions():
+            return [s for s in host.get("/sessions")["sessions"] if s["provider"] == "claude"]
+
+        def rebinds():
+            return sum(s["rebinds"] for s in claude_sessions())
 
         def tool_result(call):
             return [{"role": "assistant", "content": [{"type": "tool_use", "id": call, "name": "Read", "input": {}}]},
@@ -450,12 +483,44 @@ plugins:
 
             # 7. ID mapping: off by default; when on, the client sees other IDs of the same form.
             assert tool_turn(False) == fx.tool_ids[-1], "tool ID changed while ID mapping is off"
+            account, reply, sent = identified()
+            assert SESSION in sent and sent.count(PROMPT) == 3 and "synthetic-organization" in reply and REQUEST_ID in reply, (reply, sent)
+            assert AGENT in identified(AGENT)[2]
             configure({"id_mapping": True})
+
+            # The upstream gets other session, subagent, and request IDs. The plugin still
+            # recognizes the session: it moves when its account is exhausted, and its
+            # subagent follows.
+            account = identified()[0]
+            first, count, known = seen_session(), rebinds(), len(claude_sessions())
+            fx.reject.add(account)
+            moved = identified()[0]
+            assert moved != account, "exhausted account did not fail over while IDs are mapped"
+            assert seen_session() != first, "two accounts saw the same session"
+            host.wait(lambda: rebinds() > count, "rebind while IDs are mapped")
+            fx.reject.discard(account)
+            assert [identified()[0], identified(AGENT)[0]] == [moved] * 2, "session lost its binding while IDs are mapped"
+            fx.drop_once.add(moved)
+            assert identified()[0] == moved, "network error moved the request while IDs are mapped"
+            # CPA's usage records name the session as the upstream got it.
+            host.wait(lambda: all(d.get("result") for d in host.get("/activity?provider=claude")["decisions"][:3]), "results while IDs are mapped")
+            assert len(claude_sessions()) == known, "mapped IDs appear as other sessions"
+
             calls = {}
             for stream in (False, True):
                 call = tool_turn(stream)
                 calls[stream] = call, fx.tool_ids[-1]
                 assert call != fx.tool_ids[-1] and len(call) == len(fx.tool_ids[-1]) and call.startswith("toolu_01"), calls
+
+            # The client gets no ID that identifies the account or the request at the
+            # provider. The stream error comes last: CPA withholds its account until the restart.
+            for agent, stream in ((None, False), (AGENT, False), (None, True)):
+                fx.stream_error = stream
+                _, reply, sent = identified(agent, stream)
+                assert SESSION not in sent and AGENT not in sent and PROMPT not in sent, sent
+                assert "synthetic-organization" not in reply and REQUEST_ID not in reply and "anthropic-ratelimit-unified-status" in reply, reply
+                assert ('"request_id"' in reply.replace(" ", "")) == stream, reply
+            fx.stream_error = False
 
             # 8. Restart: bindings and ID mapping survive.
             host.stop()
@@ -464,6 +529,8 @@ plugins:
                 assert secret not in state, "state file contains " + secret
             host.start()
             host.wait(quota_ready, "restart and quota discovery")
+            # CPA knows its accounts a moment before it can route to them.
+            host.wait(lambda: any(m["id"] == CLAUDE_MODEL for m in json.loads(host.request("/v1/models", key=CLIENT_KEY))["data"]), "models after restart")
             assert claude("thread-1") == "cb", "Claude binding lost across restart"
             assert codex("codex-thread-1") == "xb", "Codex binding lost across restart"
             for stream, (call, original) in calls.items():

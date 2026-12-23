@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.0 (2026-12-23)
+
+### Changed
+
+- **ID mapping (`id_mapping`) now covers all structured IDs of a Claude conversation,** not only those of tools, messages, and containers:
+  - the client's session, parent session, subagent, device, and account IDs in `metadata.user_id` and in the `X-Claude-*-Id` headers, including remote sessions and containers;
+  - prompt and client request IDs, and the IDs in Claude Code's billing line;
+  - `request_id` in error events, and `previous_message_id` at the top level of a request.
+- With `id_mapping` on, response headers that identify the request, organization, workspace, or user profile at the provider are removed.
+- Start new conversations after the update if `id_mapping` is on: the upstream sees running ones under a new session ID.
+
 ## 2.0.2 (2026-12-23)
 
 ### Added

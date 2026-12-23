@@ -3,6 +3,7 @@ package idmap
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -11,7 +12,8 @@ import (
 
 // Request returns the edits that map the IDs of an Anthropic Messages request
 // for the upstream. Tool input, tool output, and all other bytes stay as they
-// are; in text, only the tool IDs of notifications change.
+// are; in text, only the tool IDs of notifications and the IDs in Claude Code's
+// billing line change.
 func (m *Mapper) Request(body []byte, account string) []pluginapi.RequestBodyEdit {
 	c := collector{scanner: scanner{b: body}, replace: func(k Kind, id string) string { return m.ToUpstream(k, account, id) }}
 	c.object(func(key string) {
@@ -20,8 +22,14 @@ func (m *Mapper) Request(body []byte, account string) []pluginapi.RequestBodyEdi
 			c.array(c.turn)
 		case "thread", "diagnostics":
 			c.field("previous_message_id", Message)
+		case "previous_message_id":
+			c.add(Message, c.text())
 		case "container":
 			c.container()
+		case "metadata":
+			c.metadata()
+		case "system":
+			c.system()
 		default:
 			c.skip()
 		}
@@ -40,7 +48,7 @@ func (m *Mapper) Response(body []byte, account string) []byte {
 // Event maps the IDs of one server-sent event for the client. It returns nil
 // when there is nothing to change. CPA delivers whole events.
 func (m *Mapper) Event(chunk []byte, account string) []byte {
-	if !bytes.Contains(chunk, []byte(`"message_start"`)) && !bytes.Contains(chunk, []byte(`"content_block_start"`)) && !bytes.Contains(chunk, []byte(`"message_delta"`)) {
+	if !bytes.Contains(chunk, []byte(`"message_start"`)) && !bytes.Contains(chunk, []byte(`"content_block_start"`)) && !bytes.Contains(chunk, []byte(`"message_delta"`)) && !bytes.Contains(chunk, []byte(`"request_id"`)) {
 		return nil
 	}
 	var edits []pluginapi.RequestBodyEdit
@@ -127,6 +135,108 @@ func (c *collector) container() {
 		c.add(Container, c.text())
 	} else {
 		c.field("id", Container)
+	}
+}
+
+// metadata maps metadata.user_id. Claude Code writes a JSON object with the
+// device, account, and session into it; other clients use one opaque ID.
+func (c *collector) metadata() {
+	c.object(func(key string) {
+		if key != "user_id" {
+			c.skip()
+			return
+		}
+		t := c.text()
+		if to := c.user(t.value); to != t.value {
+			var quoted bytes.Buffer
+			e := json.NewEncoder(&quoted)
+			e.SetEscapeHTML(false)
+			_ = e.Encode(to) // adds a line feed
+			c.edits = append(c.edits, pluginapi.RequestBodyEdit{Start: t.start, End: t.end, Replacement: strings.Trim(quoted.String(), "\n")[1 : quoted.Len()-2]})
+		}
+	})
+}
+
+var (
+	idMember = regexp.MustCompile(`(?:^|_)(?:id|uuid)$|(?:Id|ID|Uuid|UUID)$`)
+	// Older Claude Code versions join the IDs. The account is empty for API keys.
+	joinedUser = regexp.MustCompile(`^(user_)([0-9a-f]{64})(_account_)([0-9a-f-]*)(_session_)([0-9a-f-]{36})$`)
+)
+
+func (c *collector) user(value string) string {
+	if strings.HasPrefix(value, "{") {
+		in := collector{scanner: scanner{b: []byte(value)}, replace: c.replace}
+		in.object(func(key string) {
+			if idMember.MatchString(key) {
+				in.add(Client, in.text())
+			} else {
+				in.skip()
+			}
+		})
+		if out := splice(in.b, in.result()); out != nil {
+			return string(out)
+		}
+		return value
+	}
+	if m := joinedUser.FindStringSubmatch(value); m != nil {
+		for _, i := range []int{2, 4, 6} {
+			m[i] = c.replace(Client, m[i])
+		}
+		return strings.Join(m[1:], "")
+	}
+	return c.replace(Client, value)
+}
+
+// system maps the IDs in the billing line, which is the first text of Claude
+// Code's system prompt.
+func (c *collector) system() {
+	if c.peek() == '"' {
+		c.billing()
+		return
+	}
+	first := true
+	c.array(func() {
+		if !first {
+			c.skip()
+			return
+		}
+		first = false
+		c.object(func(key string) {
+			if key == "text" && c.peek() == '"' {
+				c.billing()
+			} else {
+				c.skip()
+			}
+		})
+	})
+}
+
+// billing maps the tags of a line like
+// "x-anthropic-billing-header: cc_version=…; cc_prompt_id=…; cc_prev_req=…;".
+func (c *collector) billing() {
+	at := c.i + 1
+	c.skipString()
+	if c.bad {
+		return
+	}
+	line, ok := bytes.CutPrefix(c.b[at:c.i-1], []byte("x-anthropic-billing-header:"))
+	if !ok {
+		return
+	}
+	at = c.i - 1 - len(line)
+	if n := bytes.IndexByte(line, '\\'); n >= 0 {
+		line = line[:n] // an escape: the next line
+	}
+	for _, tag := range bytes.SplitAfter(line, []byte(";")) {
+		key, value, _ := strings.Cut(strings.TrimRight(string(tag), "; "), "=")
+		start := at + strings.IndexByte(string(tag), '=') + 1
+		t := text{start: start, end: start + len(value), value: value}
+		if key = strings.TrimSpace(key); key == "cc_prev_req" {
+			c.add(Request, t)
+		} else if strings.HasSuffix(key, "_id") {
+			c.add(Client, t)
+		}
+		at += len(tag)
 	}
 }
 
@@ -231,7 +341,7 @@ func (c *collector) order(at int) {
 
 func (c *collector) message() {
 	var kind string
-	var id text
+	var id, request text
 	at := len(c.edits)
 	c.object(func(key string) {
 		switch key {
@@ -243,6 +353,8 @@ func (c *collector) message() {
 			c.blocks()
 		case "container":
 			c.container()
+		case "request_id":
+			request = c.text()
 		default:
 			c.skip()
 		}
@@ -250,13 +362,16 @@ func (c *collector) message() {
 	if kind == "message" {
 		c.add(Message, id)
 		c.order(at)
-	} else {
-		c.edits = c.edits[:at]
+		return
+	}
+	c.edits = c.edits[:at]
+	if kind == "error" {
+		c.add(Request, request)
 	}
 }
 
-// event maps message_start, content_block_start, and message_delta events. The
-// member names are unique to them.
+// event maps message_start, content_block_start, message_delta, and error
+// events. The member names are unique to them.
 func (c *collector) event() {
 	c.object(func(key string) {
 		switch key {
@@ -264,6 +379,8 @@ func (c *collector) event() {
 			c.message()
 		case "content_block":
 			c.block()
+		case "request_id":
+			c.add(Request, c.text())
 		case "delta":
 			c.object(func(key string) {
 				if key == "container" {

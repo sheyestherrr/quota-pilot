@@ -25,5 +25,5 @@ plugins:
       affinity_ttl: 3h
       affinity_inherit_parent: true
       rebind_policy: conservative
-      id_mapping: false        # true: clients and Claude see different tool, message, and container IDs
+      id_mapping: false        # true: clients and Claude see different IDs (tools, messages, sessions, devices, ...)
       # state_dir: plugins/quota-pilot-data

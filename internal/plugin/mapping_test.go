@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,12 +46,16 @@ func (g *rig) attempt(request, account, from, to, body string) (sent string, ref
 	if resp.Body != nil || resp.Headers != nil || resp.ClearHeaders != nil {
 		g.t.Fatalf("the interceptor changed more than byte ranges: %+v", resp)
 	}
+	return edited(body, resp), false
+}
+
+func edited(body string, resp pluginapi.RequestInterceptResponse) string {
 	out := body
 	for i := len(resp.BodyEdits) - 1; i >= 0; i-- {
 		e := resp.BodyEdits[i]
 		out = out[:e.Start] + e.Replacement + out[e.End:]
 	}
-	return out, false
+	return out
 }
 
 func (g *rig) response(request, body string) string {
@@ -138,6 +145,98 @@ func TestMappingRestoresIDsAcrossTurns(t *testing.T) {
 	b, _ := g2.attempt("r3", "", "claude", "claude", toolRequest(seen))
 	if a != b || eventTool(t, a) == seen {
 		t.Fatalf("shared IDs differ:\n%s\n%s", a, b)
+	}
+}
+
+const clientSession = "3f2a9c1e-7b4d-4e21-9a6f-0c5d8e7b1a23"
+
+func (g *rig) identity(request, account string) (http.Header, string) {
+	g.t.Helper()
+	const body = `{"metadata":{"user_id":"{\"device_id\":\"\",\"session_id\":\"` + clientSession + `\"}"}}`
+	req := pluginapi.RequestInterceptRequest{RequestID: request, SourceFormat: "claude", ToFormat: "claude", Body: []byte(body), Metadata: map[string]any{"selected_auth_id": account},
+		Headers: http.Header{
+			"X-Claude-Code-Session-Id": {clientSession}, "X-Claude-Code-Agent-Id": {"a1b2c3d4e5f607182"}, "X-Claude-Code-Parent-Agent-Id": {"main"},
+			"X-Claude-Code-Prompt-Id": {"9d1f7c52-0b3e-4c88-8f10-2a6b4e9d7c31"}, "X-Claude-Remote-Session-Id": {"cse_01PjgRJLbXrXEMZwDNYLnBqk"},
+			"X-Client-Request-Id": {"5b0a7e34-6c1d-4f92-b3a8-7d9e1c2f4a65"}, "X-Claude-Code-Request-Class": {"main"}, "User-Agent": {"claude-cli/2.1.351"}, "Request-Id": {clientSession},
+		}}
+	var resp pluginapi.RequestInterceptResponse
+	_ = json.Unmarshal(g.call(pluginabi.MethodRequestInterceptAfter, req), &resp)
+	if resp.Terminate || resp.ClearHeaders != nil {
+		g.t.Fatalf("%+v", resp)
+	}
+	return resp.Headers, edited(body, resp)
+}
+
+func TestMappingHidesTheClientsIdentity(t *testing.T) {
+	g := newRig(t, t.TempDir())
+	g.register("id_mapping: true")
+	a, body := g.identity("r", "A")
+	if names := slices.Sorted(maps.Keys(a)); !slices.Equal(names, []string{"X-Claude-Code-Agent-Id", "X-Claude-Code-Prompt-Id", "X-Claude-Code-Session-Id", "X-Claude-Remote-Session-Id", "X-Client-Request-Id"}) {
+		t.Fatalf("changed %v", names)
+	}
+	// CPA checks that the header and the metadata name the same session.
+	session := a.Get("X-Claude-Code-Session-Id")
+	if session == clientSession || !strings.Contains(body, `\"session_id\":\"`+session+`\"`) || strings.Contains(body, clientSession) {
+		t.Fatalf("header %s, body %s", session, body)
+	}
+	if again, _ := g.identity("r2", "A"); !reflect.DeepEqual(again, a) {
+		t.Fatalf("the next turn differs: %v", again)
+	}
+	if b, _ := g.identity("r", "B"); b.Get("X-Claude-Code-Session-Id") == session || b.Get("X-Claude-Code-Agent-Id") == a.Get("X-Claude-Code-Agent-Id") {
+		t.Fatal("accounts see the same session")
+	}
+	g.reconfigure("id_mapping: true\nid_mapping_per_account: false")
+	x, _ := g.identity("r", "A")
+	if y, _ := g.identity("r", "B"); !reflect.DeepEqual(x, y) {
+		t.Fatal("shared IDs differ")
+	}
+}
+
+// CPA's usage records name the session as the upstream got it.
+func TestMappingKeepsSessionsBound(t *testing.T) {
+	for _, perAccount := range []bool{true, false} {
+		g := newRig(t, t.TempDir())
+		g.register(fmt.Sprintf("mode: active\nid_mapping: true\nid_mapping_per_account: %t", perAccount))
+		g.refreshQuota()
+		sent, _ := g.identity("r", "A")
+		id := "claude:" + sent.Get("X-Claude-Code-Session-Id")
+		agent := id + ":agent:" + sent.Get("X-Claude-Code-Agent-Id")
+		if got := g.p.mapping.clientSession(agent); got != "claude:"+clientSession+":agent:a1b2c3d4e5f607182" {
+			t.Fatalf("subagent %s", got)
+		}
+		if got := g.p.mapping.clientSession(id); got != "claude:"+clientSession {
+			t.Fatalf("parent %s", got)
+		}
+		if got := g.p.mapping.clientSession("codex:other"); got != "codex:other" {
+			t.Fatalf("other session %s", got)
+		}
+		g.advance(sessionIdle + time.Second)
+		g.p.mapping.prune(g.clock())
+		if len(g.p.mapping.sessions) != 0 {
+			t.Fatalf("still tracked: %v", g.p.mapping.sessions)
+		}
+	}
+}
+
+func TestMappingRemovesIdentifyingResponseHeaders(t *testing.T) {
+	g := newRig(t, t.TempDir())
+	g.register("id_mapping: true")
+	h := http.Header{"Request-Id": {"req_1"}, "Anthropic-Organization-Id": {"o"}, "Cf-Ray": {"c"}, "Retry-After": {"1"}, "Anthropic-Ratelimit-Unified-Status": {"allowed"}}
+	want := []string{"Request-Id", "Cf-Ray", "Anthropic-Organization-Id"}
+	for _, mapped := range []bool{true, false} {
+		if mapped {
+			g.attempt("r", "A", "claude", "claude", toolRequest(clientTool))
+		} else {
+			want = nil
+			g.attempt("r", "A", "codex", "codex", "{}")
+		}
+		var resp pluginapi.ResponseInterceptResponse
+		_ = json.Unmarshal(g.call(pluginabi.MethodResponseInterceptAfter, pluginapi.ResponseInterceptRequest{RequestID: "r", SourceFormat: "claude", ResponseHeaders: h, Body: []byte("{}")}), &resp)
+		var stream pluginapi.StreamChunkInterceptResponse
+		_ = json.Unmarshal(g.call(pluginabi.MethodResponseInterceptStreamChunk, pluginapi.StreamChunkInterceptRequest{RequestID: "r", SourceFormat: "claude", ResponseHeaders: h, ChunkIndex: pluginapi.StreamChunkHeaderInitIndex}), &stream)
+		if !slices.Equal(resp.ClearHeaders, want) || !slices.Equal(stream.ClearHeaders, want) || resp.Headers != nil || stream.Headers != nil {
+			t.Errorf("mapped %t: %+v %+v", mapped, resp, stream)
+		}
 	}
 }
 

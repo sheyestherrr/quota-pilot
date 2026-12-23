@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/kpatdev/quota-router/internal/config"
 	"github.com/kpatdev/quota-router/internal/idmap"
+	"github.com/kpatdev/quota-router/internal/session"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
@@ -16,7 +18,17 @@ const (
 	claudeFormat = "claude"
 	// Requests whose completion CPA never reports are forgotten after this idle time.
 	mappedIdle = time.Hour
+	// A usage record arrives when its request ends, which can take long.
+	sessionIdle = 24 * time.Hour
 )
+
+// Response headers that identify a request at the provider or the account that
+// served it. They are removed, not mapped: CPA forwards upstream headers only with
+// passthrough-headers, but always those that a plugin changed.
+var identifyingHeaders = []string{
+	"Request-Id", "X-Request-Id", "X-Amzn-Requestid", "Cf-Ray",
+	"Anthropic-Organization-Id", "Anthropic-Workspace-Id", "Anthropic-User-Profile-Id",
+}
 
 // mapping connects ID mapping to CPA's interceptors. CPA calls them only while
 // id_mapping is on.
@@ -27,7 +39,15 @@ type mapping struct {
 	dir        string
 	mapper     *idmap.Mapper // kept while the mapping is off: running responses may still use it
 	err        string
-	requests   map[string]mapped // by CPA request ID
+	requests   map[string]mapped   // by CPA request ID
+	sessions   map[string]unmapped // by the session identity the upstream gets
+}
+
+// unmapped is the client's identity of a session. CPA's usage records name the
+// session as the upstream got it, but bindings use the client's identity.
+type unmapped struct {
+	id   string
+	used time.Time
 }
 
 // mapped is how the last attempt of a running request was mapped. Its response
@@ -100,6 +120,55 @@ func (m *mapping) of(requestID string, now time.Time) (r mapped, ok bool) {
 	return r, ok
 }
 
+// headers returns the request headers whose IDs change. CPA takes headers that
+// are missing from the client's request, so they are replaced, never removed.
+func (m *mapping) headers(r mapped, h http.Header, meta map[string]any) http.Header {
+	out := http.Header{}
+	for name, values := range h {
+		n := strings.ToLower(name)
+		if n != "x-client-request-id" && !(strings.HasPrefix(n, "x-claude-") && strings.HasSuffix(n, "-id")) {
+			continue
+		}
+		changed := false
+		to := make([]string, len(values))
+		for i, v := range values {
+			to[i] = r.mapper.ToUpstream(idmap.Client, r.account, strings.TrimSpace(v))
+			changed = changed || to[i] != v
+		}
+		if changed {
+			out[name] = to
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	sent := maps.Clone(h)
+	maps.Copy(sent, out)
+	client, _ := session.FromRequest(h, meta)
+	upstream, _ := session.FromRequest(sent, meta)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.sessions == nil {
+		m.sessions = map[string]unmapped{}
+	}
+	for to, from := range map[string]string{upstream.ID: client.ID, upstream.ParentID: client.ParentID} {
+		if to != from {
+			m.sessions[to] = unmapped{from, r.used}
+		}
+	}
+	return out
+}
+
+// clientSession returns the client's identity of a session in a usage record.
+func (m *mapping) clientSession(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s, ok := m.sessions[strings.TrimSpace(id)]; ok {
+		return s.id
+	}
+	return id
+}
+
 func (m *mapping) forget(requestID string) {
 	m.mu.Lock()
 	delete(m.requests, requestID)
@@ -112,6 +181,11 @@ func (m *mapping) prune(now time.Time) {
 	for id, r := range m.requests {
 		if now.Sub(r.used) > mappedIdle {
 			delete(m.requests, id)
+		}
+	}
+	for id, s := range m.sessions {
+		if now.Sub(s.used) > sessionIdle {
+			delete(m.sessions, id)
 		}
 	}
 }
@@ -132,7 +206,10 @@ func (p *Runtime) mapRequest(in Request) pluginapi.RequestInterceptResponse {
 	if !ok {
 		return refuse()
 	}
-	return pluginapi.RequestInterceptResponse{BodyEdits: r.mapper.Request(req.Body, r.account)}
+	return pluginapi.RequestInterceptResponse{
+		Headers:   p.mapping.headers(r, req.Headers, req.Metadata),
+		BodyEdits: r.mapper.Request(req.Body, r.account),
+	}
 }
 
 // refuse ends a request whose IDs cannot be mapped. CPA ignores interceptor
@@ -154,7 +231,7 @@ func (p *Runtime) mapResponse(in Request) (pluginapi.ResponseInterceptResponse, 
 		return pluginapi.ResponseInterceptResponse{}, err
 	}
 	if r, ok := p.mapping.of(req.RequestID, p.now()); ok && req.SourceFormat == claudeFormat {
-		return pluginapi.ResponseInterceptResponse{Body: r.mapper.Response(req.Body, r.account)}, nil
+		return pluginapi.ResponseInterceptResponse{Body: r.mapper.Response(req.Body, r.account), ClearHeaders: identifying(req.ResponseHeaders)}, nil
 	}
 	return pluginapi.ResponseInterceptResponse{}, nil
 }
@@ -165,7 +242,19 @@ func (p *Runtime) mapChunk(in Request) (pluginapi.StreamChunkInterceptResponse, 
 		return pluginapi.StreamChunkInterceptResponse{}, err
 	}
 	if r, ok := p.mapping.of(req.RequestID, p.now()); ok && req.SourceFormat == claudeFormat {
+		if req.ChunkIndex == pluginapi.StreamChunkHeaderInitIndex {
+			return pluginapi.StreamChunkInterceptResponse{ClearHeaders: identifying(req.ResponseHeaders)}, nil
+		}
 		return pluginapi.StreamChunkInterceptResponse{Body: r.mapper.Event(req.Body, r.account)}, nil
 	}
 	return pluginapi.StreamChunkInterceptResponse{}, nil
+}
+
+func identifying(h http.Header) (names []string) {
+	for _, name := range identifyingHeaders {
+		if len(h.Values(name)) > 0 {
+			names = append(names, name)
+		}
+	}
+	return names
 }

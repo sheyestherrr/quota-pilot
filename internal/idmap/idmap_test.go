@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -161,6 +162,30 @@ func TestRealIDsStayValidUUIDs(t *testing.T) {
 		id := m.ToClient(Message, fmt.Sprint(i), "msg_01XFDUDYJgAACzvnptvVoYEL")
 		if _, body := split(id); decode(body).Cmp(limit) >= 0 {
 			t.Fatalf("%q exceeds 128 bits", id)
+		}
+	}
+}
+
+func TestClientIDsKeepTheirForm(t *testing.T) {
+	m := testMapper(t)
+	for pattern, id := range map[string]string{
+		`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-9[0-9a-f]{3}-[0-9a-f]{12}$`:         "3f2a9c1e-7b4d-4e21-9a6f-0c5d8e7b1a23",
+		`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-b[0-9a-f]{3}-[0-9a-f]{12}$`:         "019b4c8e-1d2f-7a3b-b456-789abcdef012", // starts like the version digits
+		`^[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-A[0-9A-F]{3}-[0-9A-F]{12}$`:         "3F2A9C1E-7B4D-4E21-AA6F-0C5D8E7B1A23",
+		`^session_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-9[0-9a-f]{3}-[0-9a-f]{12}$`: "session_3f2a9c1e-7b4d-4e21-9a6f-0c5d8e7b1a23",
+		`^a[0-9a-f]{16}$`: "a1b2c3d4e5f607182",
+		`^[0-9a-f]{64}$`:  strings.Repeat("0123456789abcdef", 4),
+	} {
+		valid := regexp.MustCompile(pattern)
+		for i := range 200 {
+			account := fmt.Sprint(i)
+			got := m.ToUpstream(Client, account, id)
+			if got == id || !valid.MatchString(got) {
+				t.Fatalf("%q became %q", id, got)
+			}
+			if back := testMapper(t).ToClient(Client, account, got); back != id {
+				t.Fatalf("%q came back as %q", id, back)
+			}
 		}
 	}
 }

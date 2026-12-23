@@ -19,6 +19,9 @@ const (
 	mcp1         = "mcptoolu_014Q35RayjACSWkSj4X2yov1"
 	msg1, msg2   = "msg_01XFDUDYJgAACzvnptvVoYEL", "msg_013Zva2CMHLNnXjNJJKqJ2EF"
 	container1   = "container_011CpZohnwH4vuy7gazohgSP"
+	request1     = "req_011CSHoEeqs5C35K2UUqR7Fy"
+	session1     = "3f2a9c1e-7b4d-4e21-9a6f-0c5d8e7b1a23"
+	device1      = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
 
 func apply(body []byte, edits []pluginapi.RequestBodyEdit) string {
@@ -33,6 +36,7 @@ func expect(m *Mapper, template string, id func(Kind, string, string) string) st
 	return strings.NewReplacer(
 		"<T1>", id(Tool, "A", tool1), "<T2>", id(Tool, "A", tool2), "<S1>", id(Tool, "A", server1), "<P1>", id(Tool, "A", mcp1),
 		"<M1>", id(Message, "A", msg1), "<M2>", id(Message, "A", msg2), "<C1>", id(Container, "A", container1),
+		"<R1>", id(Request, "A", request1), "<U1>", id(Client, "A", session1), "<D1>", id(Client, "A", device1),
 	).Replace(template)
 }
 
@@ -40,12 +44,12 @@ func plain(template string) string {
 	return expect(nil, template, func(_ Kind, _, id string) string { return id })
 }
 
-// IDs in text, tool input, tool definitions, and metadata are written literally:
+// IDs in text, tool input, and tool definitions are written literally:
 // they must not change. White space and escapes are irregular on purpose.
-const requestTemplate = `{ "model":"claude-opus-5-6","id":"` + tool1 + `", "metadata":{"user_id":"{\"device_id\":\"` + tool1 + `\"}"},
+const requestTemplate = `{ "model":"claude-opus-5-6","id":"` + tool1 + `", "metadata":{"user_id":"{\"device_id\":\"<D1>\",\"account_uuid\":\"\",\"session_id\":\"<U1>\",\"kind\":\"` + session1 + `\"}"},
  "system":[{"type":"text","text":"` + tool1 + `","cache_control":{"type":"ephemeral"}}],
  "tools":[{"name":"x","input_schema":{"type":"tool_use","id":"` + tool1 + `"}}],
- "thread" : {"type":"continue","previous_message_id":"<M1>"},"diagnostics":{"previous_message_id": "<M2>"},
+ "thread" : {"type":"continue","previous_message_id":"<M1>"},"diagnostics":{"previous_message_id": "<M2>"},"previous_message_id":"<M1>",
  "container":{"id":"<C1>","skills":[{"skill_id":"` + container1 + `"}]},
  "messages":[
   {"role":"user","content":"` + tool1 + `"},
@@ -128,9 +132,57 @@ func TestResponseChangesOnlyIDs(t *testing.T) {
 	if got, want := string(m.Response([]byte(plain(responseTemplate)), "A")), expect(m, responseTemplate, m.ToClient); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	for _, body := range []string{`{"input_tokens":12}`, `{"id":"` + msg1 + `","type":"error"}`, `{"type":"message","content":[]}`, `[]`, `null`, ``} {
+	for _, body := range []string{`{"input_tokens":12}`, `{"id":"` + msg1 + `","type":"error"}`, `{"type":"message","content":[]}`, `{"type":"message","request_id":"` + request1 + `"}`, `[]`, `null`, ``} {
 		if got := m.Response([]byte(body), "A"); got != nil {
 			t.Errorf("%s became %s", body, got)
+		}
+	}
+}
+
+func TestErrorResponse(t *testing.T) {
+	m := testMapper(t)
+	const body = `{"type":"error","error":{"type":"overloaded_error","message":"` + request1 + `"},"request_id":"<R1>"}`
+	if got, want := string(m.Response([]byte(plain(body)), "A")), expect(m, body, m.ToClient); got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
+
+// user_id is a JSON object, the joined form of older Claude Code versions, or any opaque ID.
+func TestRequestMapsUserID(t *testing.T) {
+	m := testMapper(t)
+	up := func(id string) string { return m.ToUpstream(Client, "A", id) }
+	parent := "9d1f7c52-0b3e-4c88-8f10-2a6b4e9d7c31"
+	for in, want := range map[string]string{
+		`{"device_id":"` + device1 + `","account_uuid":"` + parent + `","session_id":"` + session1 + `","parent_session_id":"` + parent + `","cc_entrypoint":"cli"}`://
+		`{"device_id":"` + up(device1) + `","account_uuid":"` + up(parent) + `","session_id":"` + up(session1) + `","parent_session_id":"` + up(parent) + `","cc_entrypoint":"cli"}`,
+		`{"sessionId":"` + session1 + `","n":1,"note":"<a & \"b\">"}`:     `{"sessionId":"` + up(session1) + `","n":1,"note":"<a & \"b\">"}`,
+		"user_" + device1 + "_account_" + parent + "_session_" + session1: "user_" + up(device1) + "_account_" + up(parent) + "_session_" + up(session1),
+		"user_" + device1 + "_account__session_" + session1:               "user_" + up(device1) + "_account__session_" + up(session1),
+		session1: up(session1),
+		"":       "", "someone@example.invalid": "someone@example.invalid", `{"session_id":`: `{"session_id":`,
+	} {
+		quote := func(s string) string {
+			return `{"metadata":{"user_id":"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"}}`
+		}
+		if got := apply([]byte(quote(in)), m.Request([]byte(quote(in)), "A")); got != quote(want) {
+			t.Errorf("%s\ngot  %s\nwant %s", in, got, quote(want))
+		}
+	}
+}
+
+func TestRequestMapsBillingTags(t *testing.T) {
+	m := testMapper(t)
+	const line = "x-anthropic-billing-header: cc_version=2.1.351.a1b; cc_entrypoint=cli; cch=0a1b2; cc_prompt_id=<U1>; cc_prev_req=<R1>;"
+	for _, body := range []string{
+		`{"system":[{"type":"text","text":"` + line + `"},{"type":"text","text":"cc_prompt_id=` + session1 + `;"}]}`,
+		`{"system":[{"cache_control":null,"text":"` + strings.TrimSuffix(line, ";") + `"}]}`,
+		`{"system":"` + line + `\nYou are cc_prompt_id=` + session1 + `;"}`,
+		`{"system":[{"type":"text","text":"You are x-anthropic-billing-header: cc_prompt_id=` + session1 + `"}]}`,
+		`{"system":"x-anthropic-billing-header:"}`, `{"system":[null,"x"]}`, `{"system":null}`, `{"system":[{"text":7}]}`,
+	} {
+		in := []byte(plain(body))
+		if got, want := apply(in, m.Request(in, "A")), expect(m, body, m.ToUpstream); got != want {
+			t.Errorf("got  %s\nwant %s", got, want)
 		}
 	}
 }
@@ -138,6 +190,7 @@ func TestResponseChangesOnlyIDs(t *testing.T) {
 func TestEventsChangeOnlyIDs(t *testing.T) {
 	m := testMapper(t)
 	for _, event := range []string{
+		"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"" + tool1 + "\"},\"request_id\":\"<R1>\"}\n\n",
 		"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"<M1>\",\"type\":\"message\",\"content\":[],\"container\":null}}\n\n",
 		"event: message_start\r\ndata:{\"message\":{\"container\":{\"id\":\"<C1>\"},\"type\":\"message\",\"id\":\"<M1>\"},\"type\":\"message_start\"}\r\n\r\n",
 		"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"<T1>\",\"name\":\"Read\",\"caller\":{\"type\":\"x\",\"tool_id\":\"<S1>\"},\"input\":{}}}\n\n",
@@ -153,7 +206,7 @@ func TestEventsChangeOnlyIDs(t *testing.T) {
 	for _, event := range []string{
 		"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"\\\"message_start\\\" " + tool1 + "\"}}\n\n",
 		"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
-		"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"" + tool1 + "\"},\"request_id\":\"req_011CSHoEeqs5C35K2UUqR7Fy\"}\n\n",
+		"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"" + request1 + "\"}}\n\n",
 		"event: ping\ndata: {\"type\": \"ping\"}\n\n", "\n", "",
 	} {
 		if got := m.Event([]byte(event), "A"); got != nil {
@@ -174,6 +227,7 @@ func reference(m *Mapper, doc any) {
 	root, _ := doc.(map[string]any)
 	str(root["thread"], "previous_message_id", Message)
 	str(root["diagnostics"], "previous_message_id", Message)
+	str(root, "previous_message_id", Message)
 	str(root["container"], "id", Container)
 	str(root, "container", Container)
 	messages, _ := root["messages"].([]any)

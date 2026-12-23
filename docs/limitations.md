@@ -1,6 +1,6 @@
 # Limitations
 
-Known limits of quota-pilot 2.0.2, grouped by cause. Each item says what happens and what to do about it.
+Known limits of quota-pilot 2.1.0, grouped by cause. Each item says what happens and what to do about it.
 
 ## Imposed by CPA's plugin interface
 
@@ -52,9 +52,11 @@ These apply only when `id_mapping` is on. It is off by default.
 - **The key cannot be recovered.** Without `idmap.key`, running conversations cannot be restored; start new ones. Back the file up with the state directory. The plugin never replaces an existing file, even a damaged one: it refuses Claude requests and the dashboard shows the reason.
 - **Several CPA instances need the same key** and the same auth file names if a conversation can reach more than one of them. Copy `idmap.key` into each state directory.
 - **Only Claude conversations are mapped**, and only when the client itself uses the Anthropic Messages format. Codex and translated formats pass unchanged.
-- **IDs outside the protocol fields stay as they are:** in tool input and tool results, in message text except for the `<tool-use-id>` of Claude Code's task notifications, file and batch IDs, `request_id`, and response headers.
-- **Error responses are not mapped.** CPA does not pass 4xx and 5xx responses to plugins. An ID quoted in an error message is the upstream's.
-- **The accounts can still be linked by other means.** The conversation text is the same after a move, and CPA keeps the session ID of native Claude Code clients. Device and account IDs are handled by CPA, not by this plugin.
+- **IDs in the conversation stay as they are:** in tool input, tool results, and message text, except for the `<tool-use-id>` of Claude Code's task notifications. This includes the session ID in the paths of Claude Code's temporary files, subagent IDs, and background command IDs. File and batch IDs are not mapped either.
+- **Error responses are not mapped.** CPA does not pass 4xx and 5xx responses to plugins. An ID quoted in an error message is the upstream's. With `passthrough-headers: true`, CPA also forwards the upstream's headers of such a response, including `request-id` and `anthropic-organization-id`. Leave `passthrough-headers` off (the default) to avoid this.
+- **The accounts can still be linked by other means.** The conversation text is the same after a move, and so are the IDs in it. With `id_mapping_per_account: false`, all accounts also see the same session ID, and accounts with an API key the same device ID.
+- **CPA's own views show mapped sessions.** Its usage records name the session as the upstream got it. The plugin's dashboard shows the client's sessions.
+- **Clients that rely on a response's request ID do not get it.** The request ID headers are removed, so a support request to the provider needs the ID from CPA's request log, which is off by default.
 - **Message threads** (`thread.previous_message_id`): CPA looks up the thread's account with the client's ID and does not find it. The plugin's session binding then chooses the account, which is the same one as long as the session is bound. After a move, or without session headers, the upstream reports that the thread does not exist and the client has to send the whole conversation.
 - **IDs with fewer than 8 characters after the prefix** or with unusual characters are not mapped.
 
