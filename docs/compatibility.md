@@ -16,8 +16,8 @@ The plugin needs CPA v8.1.30 or later, the first release with plugin ABI v2 and 
 | v8.1.36 | linux/amd64 | loaded together with the released `kpatdev-quota-router` 1.1.1: shadow above active, both directions of the switch without a CPA restart, bindings kept per plugin (run by hand with 2.0.0) | Pass |
 | v8.1.36 behind CPAMP 1.14.14 (official Docker image) | linux/amd64 | in Chromium: opening from CPAMP's menu with and without "Remember credential", entering the key once, switching pages, reloading, saving settings (run by hand) | Pass |
 | v8.1.36, its v0 configuration endpoints blocked in the browser | linux/amd64 | saving through `/v8/management/config`, including the removal of an account alias (run by hand) | Pass |
-| v8.1.36 | darwin/amd64, windows/amd64 | `make load-test` | Runs in CI; not yet run for this branch |
-| v8.1.36 | darwin/arm64, darwin/amd64 | `make host-test` on macOS | Runs in CI; not yet run for this branch |
+| v8.1.36 | windows/amd64 | `make load-test` | Pass in CI |
+| v8.1.36 | darwin/arm64, darwin/amd64 | `make load-test`, `make host-test` on macOS | Pass in CI with 2.1.0; runs only when CI is started by hand |
 | CPA Home dispatch (`home.enabled`) | — | — | Not supported: the host bypasses plugin schedulers |
 
 `host-test` scenario steps (official binary, plugin loaded from `plugins.dir`):
@@ -50,8 +50,8 @@ The plugin needs CPA v8.1.30 or later, the first release with plugin ABI v2 and 
 |---|---|---|
 | linux_amd64 | yes (`file`: ELF x86-64) | host Go 1.26.12; the pinned `golang:1.26.12-bookworm` image runs in CI |
 | linux_arm64 | CI | pinned image |
-| darwin_arm64 | CI | Go 1.26.12 |
-| darwin_amd64 | CI | patched Go toolchain (TSD slot 11), checked by `otool` |
+| darwin_arm64 | CI, by hand | Go 1.26.12; not part of releases |
+| darwin_amd64 | CI, by hand | not part of releases; patched Go toolchain (TSD slot 11), checked by `otool` |
 | windows_amd64 | CI | MinGW-w64 10.0.0-3 in the pinned image |
 
 The dashboard bundle (`web/` → `internal/mgmt/dist`) builds reproducibly: rebuilding from the lockfile produces byte-identical assets, and CI fails if the committed bundle is stale.

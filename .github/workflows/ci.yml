@@ -129,13 +129,14 @@ jobs:
           cache: false
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
-  # Optional: GitHub often has no macOS runner available. A release without these builds omits the macOS zips.
+  # Only when the workflow is started by hand: macOS runners are slow and often not available. Releases do not include
+  # these builds; the zips are artifacts of the run.
   darwin:
+    if: github.event_name == 'workflow_dispatch'
     name: ${{ matrix.target }}
     needs: check
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -229,13 +230,10 @@ jobs:
           path: dist/cpa
       - run: python tests/load_smoke.py dist/cpa/CLIProxyAPI_*_windows_amd64.zip dist/cpa/checksums-*.txt dist/release/quota-pilot_*_windows_amd64.zip
 
-  # Publishing stays manual: this job only creates a draft release. It waits for macOS but does not need it to pass;
-  # re-running failed macOS jobs before publishing adds their zips to the draft.
+  # Publishing stays manual: this job only creates a draft release.
   release:
-    if: >-
-      !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.web.result == 'success' && needs.linux.result == 'success'
-      && needs.accessibility.result == 'success' && needs.windows-test.result == 'success'
-    needs: [web, linux, accessibility, darwin, windows-test]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [web, linux, accessibility, windows-test]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

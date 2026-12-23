@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Releases no longer include macOS plugins, because GitHub's macOS runners delay every build. [The README](https://github.com/sheyestherrr/quota-pilot/blob/main/README.en.md#macos) explains how to build them on GitHub or on a Mac.
+
 ## 2.1.0 (2026-12-23)
 
 ### Added

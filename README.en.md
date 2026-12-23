@@ -63,7 +63,7 @@ It never sends inference requests to measure quota and never refreshes or writes
 
 ## Install
 
-1. Download `quota-pilot_<version>_<os>_<arch>.zip` for your platform from the [latest release](https://github.com/sheyestherrr/quota-pilot/releases/latest) and check it against `checksums.txt`. Optionally verify build provenance: `gh attestation verify <zip> --repo sheyestherrr/quota-pilot`.
+1. Download `quota-pilot_<version>_<os>_<arch>.zip` for your platform from the [latest release](https://github.com/sheyestherrr/quota-pilot/releases/latest) and check it against `checksums.txt`. Releases are for Linux and Windows; for macOS, build the plugin as described under [macOS](#macos). Optionally verify build provenance: `gh attestation verify <zip> --repo sheyestherrr/quota-pilot`.
 2. Extract `quota-pilot.so` (Linux), `.dylib` (macOS), or `.dll` (Windows) into CPA's plugin directory (`plugins.dir`) as a regular file. Symlinks are not loaded.
 3. Merge into `config.yaml`:
 
@@ -323,11 +323,12 @@ The plugin runs inside the CPA process, like every native plugin, with access to
 |---|---|---|
 | v8.1.36 | linux/amd64 | full host scenario with the official release binary: Claude + Codex routing, affinity, subagents, network error retries, 429/503/401 handling, ID mapping, restart persistence, streaming, settings reload, dashboard, auth, disable |
 | v8.1.36 | official Docker image (linux/amd64) | bindings survive `docker restart` and container recreation |
-| v8.1.36 | darwin/arm64, darwin/amd64, windows/amd64 | load test in CI (plugin loads, registers, serves routes) |
+| v8.1.36 | windows/amd64 | load test in CI (plugin loads, registers, serves routes) |
+| v8.1.36 | darwin/arm64, darwin/amd64 | load test and host scenario, only when CI is started by hand; last passed with 2.1.0 |
 
 See [docs/compatibility.md](docs/compatibility.md) for the full matrix and how each row was produced.
 
-Requirements: CPA v8.1.30 or later (plugin ABI v2, schema 16). Linux needs glibc 2.34+. macOS 12+. The Intel macOS build uses a patched Go toolchain (see [Intel Macs](#intel-macs)).
+Requirements: CPA v8.1.30 or later (plugin ABI v2, schema 16). Linux needs glibc 2.34+. macOS 12+. The Intel macOS build uses a patched Go toolchain (see [macOS](#macos)).
 
 ## Limitations
 
@@ -365,7 +366,15 @@ python3 tests/docker_persistence.py <lib.so> # official Docker image persistence
 - Dashboard texts are keyed by their English source text. The Chinese translations are in `web/src/locales/zh-CN.ts`, those of the setting descriptions in `internal/config/zh-CN.json`. Tests fail when a translation is missing; the dashboard then shows the English text.
 - Design: [spec](docs/spec/quota-session-scheduler.md), [architecture](docs/architecture.md), [ADRs](docs/adr), [glossary](GLOSSARY.md).
 
-### Intel Macs
+### macOS
+
+GitHub's macOS runners are slow and often not available, so pushes and releases do not build for macOS. You can build the plugin on GitHub when you need it:
+
+1. Fork this repository and enable workflows on the fork's Actions page.
+2. Select "CI", then "Run workflow", and choose a branch or a version tag.
+3. When the run has finished, download `plugin-darwin_arm64` (Apple silicon) or `plugin-darwin_amd64` (Intel) from its artifacts.
+
+Or run `make build zip TARGET=darwin_arm64` (or `darwin_amd64`) on a Mac with that architecture; the file is written to `dist/release/`.
 
 Stock Go on macOS amd64 keeps each thread's current goroutine in one fixed thread-local slot, slot 6, which every Go runtime in a process shares. CPA is itself a Go program, so a plugin built with stock Go crashes it at startup (`fatal error: addspecial on invalid pointer`). Linux, Windows, and Apple silicon give each runtime its own slot.
 
@@ -373,12 +382,11 @@ The `darwin_amd64` library is built with Go 1.26.12 plus [`scripts/go-tls-slot.p
 
 ## Release
 
-Each release contains `checksums.txt` and one `quota-pilot_<version>_<os>_<arch>.zip` per target, holding the plugin, `LICENSE`, and `THIRD_PARTY_NOTICES.md`. If GitHub has no macOS runner available or a macOS test fails, the release omits that macOS zip and its notes name the missing target.
+Each release contains `checksums.txt` and one `quota-pilot_<version>_<os>_<arch>.zip` per target, holding the plugin, `LICENSE`, and `THIRD_PARTY_NOTICES.md`. Releases have no macOS files; see [macOS](#macos).
 
 1. Set the version in `internal/plugin/runtime.go` and `web/package.json`, and add a `## <version> (YYYY-MM-DD)` section to `CHANGELOG.md`. Check with `make release-check TAG=v<version>`, then merge to `main`.
-2. Push the tag `v<version>`. CI builds and tests every target, attests build provenance, and creates a draft release. Its notes come from the `CHANGELOG.md` section.
-3. To add missing macOS zips, re-run the failed macOS jobs before publishing; this updates the draft.
-4. Review the draft and publish it.
+2. Push the tag `v<version>`. CI builds and tests the Linux and Windows targets, attests build provenance, and creates a draft release. Its notes come from the `CHANGELOG.md` section.
+3. Review the draft and publish it.
 
 ## Third-party notices
 

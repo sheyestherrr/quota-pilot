@@ -6,7 +6,7 @@ Usage:
       dist/release/quota-pilot_<version>_<target>.zip
   package_release.py checksums <version>
       Write dist/release/checksums.txt; requires the zips for every target
-      except macOS, whose runners are not always available
+      except macOS, which CI builds only on request
   package_release.py check <version> [tag]
       Check that names, versions, and links agree; with a tag, also check that
       it can be released
@@ -134,7 +134,9 @@ def notes(version):
         sys.exit(f"CHANGELOG.md: no section '## {version} (YYYY-MM-DD)'")
     _, missing = archives(version)
     if missing:
-        text += f"\n\n**Not included:** {', '.join(missing)}."
+        (plugin,) = json.loads(Path("registry.json").read_text())["plugins"]
+        link = f"{plugin['repository']}/blob/v{version}/README.en.md#macos"
+        text += f"\n\n**Not included:** {', '.join(missing)}. [How to build them]({link})."
     print(text)
 
 

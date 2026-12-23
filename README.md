@@ -63,7 +63,7 @@ quota-pilot 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)（CP
 
 ## 安装
 
-1. 从[最新版本](https://github.com/sheyestherrr/quota-pilot/releases/latest)下载适用于当前平台的 `quota-pilot_<version>_<os>_<arch>.zip`，并使用 `checksums.txt` 校验。如需验证构建来源，执行 `gh attestation verify <zip> --repo sheyestherrr/quota-pilot`。
+1. 从[最新版本](https://github.com/sheyestherrr/quota-pilot/releases/latest)下载适用于当前平台的 `quota-pilot_<version>_<os>_<arch>.zip`，并使用 `checksums.txt` 校验。发布版本提供 Linux 和 Windows 版本，macOS 版本需自行构建，见 [macOS](#macos)。如需验证构建来源，执行 `gh attestation verify <zip> --repo sheyestherrr/quota-pilot`。
 2. 将 `quota-pilot.so`（Linux）、`.dylib`（macOS）或 `.dll`（Windows）解压到 CPA 的插件目录（`plugins.dir`）。插件必须是普通文件，CPA 不加载符号链接。
 3. 将以下内容合并到 `config.yaml`：
 
@@ -316,11 +316,12 @@ CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁�
 |---|---|---|
 | v8.1.36 | linux/amd64 | 使用官方发布的二进制文件运行完整的主机场景：Claude 和 Codex 路由、会话亲和、子代理、网络错误重试、429/503/401 处理、ID 映射、重启后的持久化、流式传输、设置重新加载、管理面板、身份验证、停用 |
 | v8.1.36 | 官方 Docker 镜像（linux/amd64） | 执行 `docker restart` 和重建容器后，绑定仍然保留 |
-| v8.1.36 | darwin/arm64、darwin/amd64、windows/amd64 | CI 中的加载测试（插件可加载、注册并提供路由） |
+| v8.1.36 | windows/amd64 | CI 中的加载测试（插件可加载、注册并提供路由） |
+| v8.1.36 | darwin/arm64、darwin/amd64 | 加载测试和主机场景，仅在手动运行 CI 时执行；最近一次通过的版本为 2.1.0 |
 
 完整的兼容性列表和各项测试方法见 [docs/compatibility.md](docs/compatibility.md)。
 
-运行要求：CPA v8.1.30 或更高版本（插件 ABI v2、schema 16）；Linux 需要 glibc 2.34 或更高版本；macOS 需要 12 或更高版本。Intel 版 macOS 使用经过修补的 Go 工具链构建（见 [Intel Mac](#intel-mac)）。
+运行要求：CPA v8.1.30 或更高版本（插件 ABI v2、schema 16）；Linux 需要 glibc 2.34 或更高版本；macOS 需要 12 或更高版本。Intel 版 macOS 使用经过修补的 Go 工具链构建（见 [macOS](#macos)）。
 
 ## 限制
 
@@ -358,7 +359,15 @@ python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化�
 - 管理面板的界面文字以英文原文为键，中文译文位于 `web/src/locales/zh-CN.ts`，设置项说明的译文位于 `internal/config/zh-CN.json`。缺少译文时测试失败，界面显示英文原文。
 - 设计文档：[规格说明](docs/spec/quota-session-scheduler.md)、[架构](docs/architecture.md)、[架构决策记录](docs/adr)、[术语表](GLOSSARY.md)。
 
-### Intel Mac
+### macOS
+
+GitHub 的 macOS 运行器较慢，且经常无法分配，因此推送和发布时不构建 macOS 版本。需要时可以在 GitHub 上自行构建：
+
+1. Fork 本仓库，在 Fork 的“Actions”页面启用工作流。
+2. 选择“CI”，点击“Run workflow”，选择分支或版本标签。
+3. 运行完成后，在该次运行的“Artifacts”中下载 `plugin-darwin_arm64`（Apple 芯片）或 `plugin-darwin_amd64`（Intel）。
+
+也可以在对应架构的 Mac 上执行 `make build zip TARGET=darwin_arm64`（或 `darwin_amd64`），文件生成在 `dist/release/`。
 
 在 macOS amd64 上，标准 Go 将每个线程的当前 goroutine 保存在固定的线程本地存储槽位 6 中，同一进程内的所有 Go 运行时共用该槽位。CPA 本身是 Go 程序，因此使用标准 Go 构建的插件会使 CPA 在启动时崩溃（`fatal error: addspecial on invalid pointer`）。在 Linux、Windows 和 Apple 芯片上，每个运行时使用独立的槽位。
 
@@ -366,12 +375,11 @@ python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化�
 
 ## 发布
 
-每个版本包含 `checksums.txt`，以及每个目标平台对应的 `quota-pilot_<version>_<os>_<arch>.zip`。ZIP 中包含插件、`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。GitHub 未能分配 macOS 运行器或 macOS 测试未通过时，该版本不含对应的 macOS 文件，发布说明会列出缺少的平台。
+每个版本包含 `checksums.txt`，以及每个目标平台对应的 `quota-pilot_<version>_<os>_<arch>.zip`。ZIP 中包含插件、`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。发布版本不含 macOS 文件，见 [macOS](#macos)。
 
 1. 在 `internal/plugin/runtime.go` 和 `web/package.json` 中设置版本号，在 `CHANGELOG.md` 中添加 `## <version> (YYYY-MM-DD)` 章节。执行 `make release-check TAG=v<version>` 检查，然后合并到 `main`。
-2. 推送标签 `v<version>`。CI 构建并测试所有目标平台，生成构建来源证明，并创建草稿版本。发布说明取自 `CHANGELOG.md` 的对应章节。
-3. 如需补充缺少的 macOS 文件，在发布前重新运行失败的 macOS 任务，草稿版本随之更新。
-4. 检查草稿版本并发布。
+2. 推送标签 `v<version>`。CI 构建并测试 Linux 和 Windows 版本，生成构建来源证明，并创建草稿版本。发布说明取自 `CHANGELOG.md` 的对应章节。
+3. 检查草稿版本并发布。
 
 ## 第三方声明
 
