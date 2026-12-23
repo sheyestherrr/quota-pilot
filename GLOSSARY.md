@@ -6,7 +6,7 @@
 
 **Session** — one conversation thread as identified by client headers (Claude Code session/agent, Codex session/thread). Requests without one are *sessionless*.
 
-**Session key** — the SHA-256 hash of caller scope and session ID. The only form stored or shown.
+**Session key** — the SHA-256 hash of caller scope and session ID. The only form written to disk. With ID mapping on, the dashboard can also show the original ID, from memory.
 
 **Binding** — the association (provider, model scope, session key) → account, with TTL renewed by activity.
 

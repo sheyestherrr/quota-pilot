@@ -227,13 +227,13 @@ function useModal(onClose: () => void) {
   return ref;
 }
 
-export function Drawer({ title, subtitle, onClose, children }: { title: ReactNode; subtitle?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function Drawer({ title, subtitle, wide, onClose, children }: { title: ReactNode; subtitle?: ReactNode; wide?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useModal(onClose);
   const id = useId();
   return (
     <>
       <div className="overlay" onClick={onClose} />
-      <div className="drawer" role="dialog" aria-modal="true" aria-labelledby={id} ref={ref}>
+      <div className={`drawer ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={id} ref={ref}>
         <div className="drawer-head">
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 id={id}>{title}</h2>

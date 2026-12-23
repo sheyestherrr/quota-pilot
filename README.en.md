@@ -147,12 +147,12 @@ The dashboard is available in Simplified Chinese (default) and English. Switch a
 |---|---|
 | Overview | per-provider account health, the account the **next new session** will use and why, active sessions, next reset |
 | Accounts & Quotas | every window with reset times, burn-rate estimates (time to exhaustion at the current pace), per-account refresh, details drawer |
-| Sessions | bound sessions (hashed IDs), account, client, subagent lineage, last outcome; clear bindings |
+| Sessions | bound sessions (hashed IDs), account, client, subagent lineage, last outcome; clear bindings; see the ID mapping of each session |
 | Activity | routing decisions with filters; the decision explorer lists the ranking and every skipped account with its reason |
 | Usage | requests, failures, tokens, cache reads, affinity hits and account switches over 6 h / 24 h / 7 d, by account |
 | Settings | every option with validation, policy simulator, export of redacted state |
 
-Light and dark themes, desktop and mobile:
+Light and dark themes, following CPAMP inside its panel; desktop and mobile:
 
 | | |
 |---|---|
@@ -240,6 +240,14 @@ What is covered:
 - Everything else in requests and responses stays unchanged. Codex is not affected.
 - IDs in conversation text, tool input, and tool output are left alone, such as a session ID in a file path. The tool ID in Claude Code's task notifications is the exception.
 - CPA's usage records show the mapped session IDs. The plugin's session affinity and activity view are not affected.
+
+On the Sessions page, "ID mapping" shows what the client and the upstream see for each ID of a session, and where it occurs:
+- **Mapped:** the two sides see different values. The list says which side issued the ID.
+- **Removed from the response:** response headers that the client does not get.
+- **Not mapped:** the session ID and similar IDs inside the conversation, IDs that are too short, and fields that the plugin does not know but whose name looks like an ID.
+
+A session that has used several accounts is listed once for each. The records are kept in memory only, the latest 200 per type.
+
 - Start new conversations after changing `id_mapping` or `id_mapping_per_account`. Running ones may fail with a 400.
 - The mapping uses the key file `idmap.key` in the state directory, created when the mapping is first turned on. Back it up: without it, running conversations cannot continue.
 - While the key file cannot be used, the plugin refuses Claude requests and the dashboard shows the reason.
@@ -300,7 +308,7 @@ This plugin is a drop-in replacement for quota-reset-router. The plugin IDs diff
 ## Security and privacy
 
 - **No secrets leave the plugin.** OAuth tokens, refresh tokens, authorization headers, API keys, credential files, request bodies, and prompt text never appear in dashboard responses, logs, exports, or the state file. The plugin test suite checks every management route and the state file for synthetic secrets.
-- **Identifiers are minimized.** Session IDs are stored only as truncated SHA-256 hashes of (client key scope, session ID). Account IDs are credential file names and often contain an email address. The dashboard displays them shortened (`claude-w•••@•••.example.json`) unless you set an `account_alias`. Exports replace them with opaque handles. Management API responses include full IDs, because actions such as refresh need them.
+- **Identifiers are minimized.** The state file holds session IDs only as truncated SHA-256 hashes of (client key scope, session ID). With `id_mapping` on, the original and mapped IDs of recent sessions are kept in memory for the dashboard. They are never written to disk, logs, or exports, and are dropped after 24 hours without a request. Account IDs are credential file names and often contain an email address. The dashboard displays them shortened (`claude-w•••@•••.example.json`) unless you set an `account_alias`. Exports replace them with opaque handles. Management API responses include full IDs, because actions such as refresh need them.
 - **ID mapping key.** `idmap.key` is kept only in the state directory with mode `0600`. It never appears in the dashboard, logs, or exports. Whoever has the file can restore mapped IDs.
 - **Management key.** The dashboard uses the key that the management page keeps in the browser's `localStorage`, or the key entered in the dashboard, and only for the management API at the same address. It never puts the key in URLs. An entered key is also kept in `localStorage` once accepted, never on the server. Both are obfuscated, not encrypted, so do not save the key on a shared device.
 - **Static assets carry no data** and are served with a strict CSP (`default-src 'self'`, no inline scripts, no third-party origins, no analytics).

@@ -3,7 +3,9 @@ import { createRoot } from "react-dom/client";
 import { connect, followCpa } from "./api";
 import { App } from "./App";
 import "./styles.css";
+import { initTheme } from "./theme";
 
+initTheme();
 followCpa();
 void connect();
 

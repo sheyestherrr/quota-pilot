@@ -1,6 +1,7 @@
-import { useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import type { PageProps } from "../App";
 import { request } from "../api";
+import { IDDrawer } from "../components/IDDrawer";
 import { Banner, Dialog, Empty, Pill, ProviderMark, providerName, Skeleton, SortHeader, type SortDir } from "../components/ui";
 import { usePoll, toast } from "../hooks";
 import { absolute, goDuration, reason, relative, until } from "../format";
@@ -33,6 +34,8 @@ export function SessionsPage({ provider, search, now }: PageProps) {
   const [clearOpen, setClearOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [clearing, setClearing] = useState(false);
+  const [shown, setShown] = useState<SessionRow>();
+  const hide = useCallback(() => setShown(undefined), []);
   const confirmId = useId();
 
   const all = q.data?.sessions ?? [];
@@ -177,13 +180,24 @@ export function SessionsPage({ provider, search, now }: PageProps) {
                     </td>
                     <td data-label={t("Expires")} className="nowrap num hide-md" title={absolute(row.expires_at)}>{until(row.expires_at, now)}</td>
                     <td data-label="" className="right">
-                      <button
-                        className="btn sm ghost"
-                        aria-label={t("Release session {session}", { session: row.session })}
-                        onClick={() => void release(row)}
-                      >
-                        {t("Release")}
-                      </button>
+                      <div className="row-actions">
+                        {row.provider === "claude" && (
+                          <button
+                            className="btn sm ghost"
+                            aria-label={t("ID mapping of session {session}", { session: row.session })}
+                            onClick={() => setShown(row)}
+                          >
+                            {t("ID mapping")}
+                          </button>
+                        )}
+                        <button
+                          className="btn sm ghost"
+                          aria-label={t("Release session {session}", { session: row.session })}
+                          onClick={() => void release(row)}
+                        >
+                          {t("Release")}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -192,6 +206,7 @@ export function SessionsPage({ provider, search, now }: PageProps) {
           </div>
         )}
       </section>
+      {shown && <IDDrawer row={shown} now={now} onClose={hide} />}
       {clearOpen && (
         <Dialog
           title={t("Clear session bindings?")}

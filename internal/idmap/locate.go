@@ -10,20 +10,27 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
+// Found is an ID in a message. To equals From when the ID stays as it is.
+type Found struct {
+	Kind     Kind   // empty when the mapping does not know the field
+	Field    string // such as "content[].tool_use_id"
+	From, To string
+}
+
 // Request returns the edits that map the IDs of an Anthropic Messages request
 // for the upstream. Tool input, tool output, and all other bytes stay as they
 // are; in text, only the tool IDs of notifications and the IDs in Claude Code's
-// billing line change.
-func (m *Mapper) Request(body []byte, account string) []pluginapi.RequestBodyEdit {
+// billing line change. The IDs are appended to found unless it is nil.
+func (m *Mapper) Request(body []byte, account string, found *[]Found) []pluginapi.RequestBodyEdit {
 	c := collector{scanner: scanner{b: body}, replace: func(k Kind, id string) string { return m.ToUpstream(k, account, id) }}
 	c.object(func(key string) {
 		switch key {
 		case "messages":
 			c.array(c.turn)
 		case "thread", "diagnostics":
-			c.field("previous_message_id", Message)
+			c.field(key, "previous_message_id", Message)
 		case "previous_message_id":
-			c.add(Message, c.text())
+			c.add(Message, key, c.text())
 		case "container":
 			c.container()
 		case "metadata":
@@ -31,23 +38,23 @@ func (m *Mapper) Request(body []byte, account string) []pluginapi.RequestBodyEdi
 		case "system":
 			c.system()
 		default:
-			c.skip()
+			c.other("", key)
 		}
 	})
-	return c.result()
+	return c.result(found)
 }
 
 // Response maps the IDs of a non-streaming response for the client. It returns
 // nil when there is nothing to change.
-func (m *Mapper) Response(body []byte, account string) []byte {
+func (m *Mapper) Response(body []byte, account string, found *[]Found) []byte {
 	c := m.toClient(body, account)
 	c.message()
-	return splice(body, c.result())
+	return splice(body, c.result(found))
 }
 
 // Event maps the IDs of one server-sent event for the client. It returns nil
 // when there is nothing to change. CPA delivers whole events.
-func (m *Mapper) Event(chunk []byte, account string) []byte {
+func (m *Mapper) Event(chunk []byte, account string, found *[]Found) []byte {
 	if !bytes.Contains(chunk, []byte(`"message_start"`)) && !bytes.Contains(chunk, []byte(`"content_block_start"`)) && !bytes.Contains(chunk, []byte(`"message_delta"`)) && !bytes.Contains(chunk, []byte(`"request_id"`)) {
 		return nil
 	}
@@ -60,7 +67,7 @@ func (m *Mapper) Event(chunk []byte, account string) []byte {
 		if data, ok := bytes.CutPrefix(chunk[start:end], []byte("data:")); ok {
 			c := m.toClient(data, account)
 			c.event()
-			for _, e := range c.result() {
+			for _, e := range c.result(found) {
 				e.Start += end - len(data)
 				e.End += end - len(data)
 				edits = append(edits, e)
@@ -88,19 +95,36 @@ func splice(body []byte, edits []pluginapi.RequestBodyEdit) []byte {
 	return append(out, body[at:]...)
 }
 
-// collector walks the known structure of a message and records an edit for each ID.
+// collector walks the known structure of a message and records each ID.
 type collector struct {
 	scanner
 	replace func(Kind, string) string
-	edits   []pluginapi.RequestBodyEdit
-	notes   []pluginapi.RequestBodyEdit // in the text of the current request message
+	ids     []located
+	notes   []located // in the text of the current request message
 }
 
-func (c *collector) result() []pluginapi.RequestBodyEdit {
+// located is a part of the document with an ID, or a string that contains several.
+type located struct {
+	pluginapi.RequestBodyEdit
+	found []Found
+	same  bool // nothing to replace
+}
+
+// result returns the edits. A document that cannot be read has none.
+func (c *collector) result(found *[]Found) []pluginapi.RequestBodyEdit {
 	if c.bad {
 		return nil
 	}
-	return c.edits
+	var edits []pluginapi.RequestBodyEdit
+	for _, l := range c.ids {
+		if !l.same {
+			edits = append(edits, l.RequestBodyEdit)
+		}
+		if found != nil {
+			*found = append(*found, l.found...)
+		}
+	}
+	return edits
 }
 
 // text is a string value in the document, without its quotes.
@@ -109,22 +133,24 @@ type text struct {
 	value      string
 }
 
-func (c *collector) add(k Kind, t text) {
-	if t.value == "" {
-		return
-	}
-	if id := c.replace(k, t.value); id != t.value {
-		c.edits = append(c.edits, pluginapi.RequestBodyEdit{Start: t.start, End: t.end, Replacement: id})
+func (c *collector) locate(k Kind, field string, t text) located {
+	to := c.replace(k, t.value)
+	return located{pluginapi.RequestBodyEdit{Start: t.start, End: t.end, Replacement: to}, []Found{{k, field, t.value, to}}, to == t.value}
+}
+
+func (c *collector) add(k Kind, field string, t text) {
+	if t.value != "" {
+		c.ids = append(c.ids, c.locate(k, field, t))
 	}
 }
 
-// field maps one string member of an object.
-func (c *collector) field(name string, k Kind) {
+// field maps one string member of the object parent.
+func (c *collector) field(parent, name string, k Kind) {
 	c.object(func(key string) {
 		if key == name {
-			c.add(k, c.text())
+			c.add(k, parent+"."+name, c.text())
 		} else {
-			c.skip()
+			c.other(parent+".", key)
 		}
 	})
 }
@@ -132,10 +158,38 @@ func (c *collector) field(name string, k Kind) {
 // container is an ID or an object with one.
 func (c *collector) container() {
 	if c.peek() == '"' {
-		c.add(Container, c.text())
+		c.add(Container, "container", c.text())
 	} else {
-		c.field("id", Container)
+		c.field("container", "id", Container)
 	}
+}
+
+// other skips a member that is not mapped. If its name says that it is an ID, it
+// is reported, so that fields that the API adds do not go unnoticed.
+func (c *collector) other(parent, key string) {
+	if !idMember(key) || c.peek() != '"' {
+		c.skip()
+	} else if t := c.text(); t.value != "" {
+		c.ids = append(c.ids, unknown(parent+key, t))
+	}
+}
+
+func unknown(field string, t text) located {
+	return located{pluginapi.RequestBodyEdit{Start: t.start, End: t.end}, []Found{{Field: field, From: t.value, To: t.value}}, true}
+}
+
+func idMember(key string) bool {
+	for _, name := range []string{"id", "uuid"} {
+		if key == name || strings.HasSuffix(key, "_"+name) {
+			return true
+		}
+	}
+	for _, name := range []string{"Id", "ID", "Uuid", "UUID"} {
+		if strings.HasSuffix(key, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // metadata maps metadata.user_id. Claude Code writes a JSON object with the
@@ -143,48 +197,52 @@ func (c *collector) container() {
 func (c *collector) metadata() {
 	c.object(func(key string) {
 		if key != "user_id" {
-			c.skip()
+			c.other("metadata.", key)
 			return
 		}
 		t := c.text()
-		if to := c.user(t.value); to != t.value {
-			var quoted bytes.Buffer
-			e := json.NewEncoder(&quoted)
-			e.SetEscapeHTML(false)
-			_ = e.Encode(to) // adds a line feed
-			c.edits = append(c.edits, pluginapi.RequestBodyEdit{Start: t.start, End: t.end, Replacement: strings.Trim(quoted.String(), "\n")[1 : quoted.Len()-2]})
+		if t.value == "" {
+			return
 		}
+		to, found := c.user(t.value)
+		var quoted bytes.Buffer
+		e := json.NewEncoder(&quoted)
+		e.SetEscapeHTML(false)
+		_ = e.Encode(to) // adds a line feed
+		c.ids = append(c.ids, located{pluginapi.RequestBodyEdit{Start: t.start, End: t.end, Replacement: strings.Trim(quoted.String(), "\n")[1 : quoted.Len()-2]}, found, to == t.value})
 	})
 }
 
-var (
-	idMember = regexp.MustCompile(`(?:^|_)(?:id|uuid)$|(?:Id|ID|Uuid|UUID)$`)
-	// Older Claude Code versions join the IDs. The account is empty for API keys.
-	joinedUser = regexp.MustCompile(`^(user_)([0-9a-f]{64})(_account_)([0-9a-f-]*)(_session_)([0-9a-f-]{36})$`)
-)
+// Older Claude Code versions join the IDs. The account is empty for API keys.
+var joinedUser = regexp.MustCompile(`^(user_)([0-9a-f]{64})(_account_)([0-9a-f-]*)(_session_)([0-9a-f-]{36})$`)
 
-func (c *collector) user(value string) string {
+func (c *collector) user(value string) (to string, found []Found) {
+	const field = "metadata.user_id"
 	if strings.HasPrefix(value, "{") {
 		in := collector{scanner: scanner{b: []byte(value)}, replace: c.replace}
 		in.object(func(key string) {
-			if idMember.MatchString(key) {
-				in.add(Client, in.text())
+			if idMember(key) {
+				in.add(Client, field+"."+key, in.text())
 			} else {
 				in.skip()
 			}
 		})
-		if out := splice(in.b, in.result()); out != nil {
-			return string(out)
+		if out := splice(in.b, in.result(&found)); out != nil {
+			return string(out), found
 		}
-		return value
+		return value, found
 	}
 	if m := joinedUser.FindStringSubmatch(value); m != nil {
-		for _, i := range []int{2, 4, 6} {
-			m[i] = c.replace(Client, m[i])
+		for i, name := range map[int]string{2: "device_id", 4: "account_uuid", 6: "session_id"} {
+			if m[i] != "" {
+				l := c.locate(Client, field+"."+name, text{value: m[i]})
+				m[i], found = l.Replacement, append(found, l.found...)
+			}
 		}
-		return strings.Join(m[1:], "")
+		return strings.Join(m[1:], ""), found
 	}
-	return c.replace(Client, value)
+	l := c.locate(Client, field, text{value: value})
+	return l.Replacement, l.found
 }
 
 // system maps the IDs in the billing line, which is the first text of Claude
@@ -232,9 +290,9 @@ func (c *collector) billing() {
 		start := at + strings.IndexByte(string(tag), '=') + 1
 		t := text{start: start, end: start + len(value), value: value}
 		if key = strings.TrimSpace(key); key == "cc_prev_req" {
-			c.add(Request, t)
+			c.add(Request, "system "+key, t)
 		} else if strings.HasSuffix(key, "_id") {
-			c.add(Client, t)
+			c.add(Client, "system "+key, t)
 		}
 		at += len(tag)
 	}
@@ -244,7 +302,7 @@ func (c *collector) billing() {
 // has the upstream's IDs, if any.
 func (c *collector) turn() {
 	var role string
-	at := len(c.edits)
+	at := len(c.ids)
 	c.notes = c.notes[:0]
 	c.object(func(key string) {
 		switch key {
@@ -261,8 +319,8 @@ func (c *collector) turn() {
 		}
 	})
 	if len(c.notes) > 0 && (role == "user" || role == "system") {
-		c.edits = append(c.edits, c.notes...)
-		slices.SortFunc(c.edits[at:], func(a, b pluginapi.RequestBodyEdit) int { return a.Start - b.Start })
+		c.ids = append(c.ids, c.notes...)
+		slices.SortFunc(c.ids[at:], func(a, b located) int { return a.Start - b.Start })
 	}
 }
 
@@ -287,9 +345,7 @@ func (c *collector) notifications() {
 			return
 		}
 		if id := string(c.b[at : at+n]); id != "" && bytes.HasPrefix(c.b[at+n:c.i-1], []byte(end)) {
-			if to := c.replace(Tool, id); to != id {
-				c.notes = append(c.notes, pluginapi.RequestBodyEdit{Start: at, End: at + n, Replacement: to})
-			}
+			c.notes = append(c.notes, c.locate(Tool, "text "+open, text{at, at + n, id}))
 		}
 		at += n
 	}
@@ -302,7 +358,7 @@ func (c *collector) blocks() { c.array(c.block) }
 func (c *collector) block() {
 	var kind string
 	var id text
-	at, notes := len(c.edits), len(c.notes)
+	at, notes := len(c.ids), len(c.notes)
 	c.object(func(key string) {
 		switch key {
 		case "type":
@@ -316,15 +372,20 @@ func (c *collector) block() {
 				c.skip()
 			}
 		case "tool_use_id":
-			c.add(Tool, c.text())
+			c.add(Tool, "content[]."+key, c.text())
 		case "caller":
-			c.field("tool_id", Tool)
+			c.field("content[]."+key, "tool_id", Tool)
+		case "source":
+			c.object(func(name string) { c.other("content[]."+key+".", name) })
 		default:
-			c.skip()
+			c.other("content[].", key)
 		}
 	})
 	if strings.HasSuffix(kind, "tool_use") {
-		c.add(Tool, id)
+		c.add(Tool, "content[].id", id)
+		c.order(at)
+	} else if id.value != "" {
+		c.ids = append(c.ids, unknown("content[].id", id))
 		c.order(at)
 	}
 	if kind != "text" {
@@ -332,17 +393,17 @@ func (c *collector) block() {
 	}
 }
 
-// order moves the edit added last to its place among those since at.
+// order moves the ID added last to its place among those since at.
 func (c *collector) order(at int) {
-	for i := len(c.edits) - 1; i > at && c.edits[i].Start < c.edits[i-1].Start; i-- {
-		c.edits[i], c.edits[i-1] = c.edits[i-1], c.edits[i]
+	for i := len(c.ids) - 1; i > at && c.ids[i].Start < c.ids[i-1].Start; i-- {
+		c.ids[i], c.ids[i-1] = c.ids[i-1], c.ids[i]
 	}
 }
 
 func (c *collector) message() {
 	var kind string
 	var id, request text
-	at := len(c.edits)
+	at := len(c.ids)
 	c.object(func(key string) {
 		switch key {
 		case "type":
@@ -356,17 +417,17 @@ func (c *collector) message() {
 		case "request_id":
 			request = c.text()
 		default:
-			c.skip()
+			c.other("", key)
 		}
 	})
 	if kind == "message" {
-		c.add(Message, id)
+		c.add(Message, "id", id)
 		c.order(at)
 		return
 	}
-	c.edits = c.edits[:at]
+	c.ids = c.ids[:at]
 	if kind == "error" {
-		c.add(Request, request)
+		c.add(Request, "request_id", request)
 	}
 }
 
@@ -380,17 +441,17 @@ func (c *collector) event() {
 		case "content_block":
 			c.block()
 		case "request_id":
-			c.add(Request, c.text())
+			c.add(Request, key, c.text())
 		case "delta":
 			c.object(func(key string) {
 				if key == "container" {
 					c.container()
 				} else {
-					c.skip()
+					c.other("delta.", key)
 				}
 			})
 		default:
-			c.skip()
+			c.other("", key)
 		}
 	})
 }

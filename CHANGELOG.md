@@ -2,7 +2,14 @@
 
 ## 2.1.0 (2026-12-23)
 
+### Added
+
+- **The Sessions page shows the ID mapping of each session:** what the client and the upstream see for each ID, which side issued it, where it occurs, which response headers were removed, and which IDs are not mapped. Fields that look like an ID but are unknown to the plugin are marked. The records are kept in memory only.
+- The dashboard follows CPAMP's light or dark theme inside its panel, and uses the panel's theme by default elsewhere.
+
 ### Changed
+
+- The colors of both themes now match CPAMP. The dark theme is no longer almost black.
 
 - **ID mapping (`id_mapping`) now covers all structured IDs of a Claude conversation,** not only those of tools, messages, and containers:
   - the client's session, parent session, subagent, device, and account IDs in `metadata.user_id` and in the `X-Claude-*-Id` headers, including remote sessions and containers;

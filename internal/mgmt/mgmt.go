@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kpatdev/quota-router/internal/config"
+	"github.com/kpatdev/quota-router/internal/idmap"
 	"github.com/kpatdev/quota-router/internal/router"
 	"github.com/kpatdev/quota-router/internal/telemetry"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
@@ -49,6 +50,8 @@ type Server struct {
 	Info      func() RuntimeInfo
 	// Refresh schedules polls and wakes the poller. Empty authID means all.
 	Refresh func(authID string) (int, time.Duration)
+	// IDs lists the IDs of a session, by its short key.
+	IDs func(session string) []idmap.SessionLog
 }
 
 type route struct {
@@ -62,6 +65,7 @@ var routes = []route{
 	{http.MethodGet, "/overview", (*Server).overview},
 	{http.MethodGet, "/accounts", (*Server).accounts},
 	{http.MethodGet, "/sessions", (*Server).sessions},
+	{http.MethodGet, "/sessions/ids", (*Server).sessionIDs},
 	{http.MethodGet, "/activity", (*Server).activity},
 	{http.MethodGet, "/decision", (*Server).decision},
 	{http.MethodGet, "/usage", (*Server).usage},
@@ -278,6 +282,18 @@ func (s *Server) sessions(pluginapi.ManagementRequest) pluginapi.ManagementRespo
 	return jsonResponse(http.StatusOK, map[string]any{
 		"now": s.now(), "sessions": s.Router.Sessions(),
 		"ttl": cfg.AffinityTTL.String(), "enabled": cfg.AffinityEnabled, "mode": cfg.Mode,
+	})
+}
+
+// sessionIDs shows what ID mapping did to the IDs of one session. It is the only
+// route that returns IDs of clients and upstreams; the export leaves them out.
+func (s *Server) sessionIDs(req pluginapi.ManagementRequest) pluginapi.ManagementResponse {
+	id := req.Query.Get("session")
+	if id == "" {
+		return problem(http.StatusBadRequest, "session_required", "Name a session.")
+	}
+	return jsonResponse(http.StatusOK, map[string]any{
+		"now": s.now(), "enabled": s.Router.Config().IDMapping, "accounts": s.IDs(id), "labels": s.Router.Labels(),
 	})
 }
 

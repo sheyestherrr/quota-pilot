@@ -522,6 +522,14 @@ plugins:
                 assert ('"request_id"' in reply.replace(" ", "")) == stream, reply
             fx.stream_error = False
 
+            # The dashboard lists what happened to the IDs, under the session it shows.
+            listed = [a for s in claude_sessions() for a in host.get("/sessions/ids?session=" + s["session"])["accounts"]]
+            seen = {(i["state"], i["type"], i.get("client")) for a in listed for i in a["ids"]}
+            assert {("mapped", "session", SESSION), ("mapped", "agent", AGENT), ("mapped", "prompt", PROMPT), ("mapped", "tool", calls[True][0]),
+                    ("removed", "request", None), ("removed", "organization", None)} <= seen, seen
+            assert not [i for i in seen if i[0] == "unknown"], seen
+            assert SESSION not in json.dumps(host.get("/export")), "the export contains IDs"
+
             # 8. Restart: bindings and ID mapping survive.
             host.stop()
             state = (root / "state" / "state.json").read_text()

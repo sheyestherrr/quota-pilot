@@ -88,10 +88,10 @@ func TestRequestMapsNotificationsInText(t *testing.T) {
 	if !json.Valid(body) {
 		t.Fatal("the test request is not valid JSON")
 	}
-	if got, want := apply(body, m.Request(body, "A")), expect(m, template, m.ToUpstream); got != want {
+	if got, want := apply(body, m.Request(body, "A", nil)), expect(m, template, m.ToUpstream); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if out := m.Response([]byte(`{"type":"message","content":[{"type":"text","text":"`+note(tool1)+`"}]}`), "A"); out != nil {
+	if out := m.Response([]byte(`{"type":"message","content":[{"type":"text","text":"`+note(tool1)+`"}]}`), "A", nil); out != nil {
 		t.Errorf("text of a response changed: %s", out)
 	}
 }
@@ -103,7 +103,7 @@ func TestRequestChangesOnlyIDs(t *testing.T) {
 		t.Fatal("the test request is not valid JSON")
 	}
 	want := expect(m, requestTemplate, m.ToUpstream)
-	if got := apply(body, m.Request(body, "A")); got != want {
+	if got := apply(body, m.Request(body, "A", nil)); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 	if strings.Count(want, m.ToUpstream(Tool, "A", tool1)) != 2 {
@@ -113,12 +113,12 @@ func TestRequestChangesOnlyIDs(t *testing.T) {
 		`{"container":"` + container1 + `"}`, `{"container":null,"thread":{"type":"create"},"diagnostics":{"previous_message_id":null},"messages":[]}`,
 	} {
 		want := strings.ReplaceAll(body, container1, m.ToUpstream(Container, "A", container1))
-		if got := apply([]byte(body), m.Request([]byte(body), "A")); got != want {
+		if got := apply([]byte(body), m.Request([]byte(body), "A", nil)); got != want {
 			t.Errorf("got %s", got)
 		}
 	}
 	escaped := []byte(`{"messages":[{"content":[{"\u0074ype":"tool_\u0075se","id":"toolu\u005f01D7FLrfh4GYq7yT1ULFeyMV"}]}]}`)
-	if got := apply(escaped, m.Request(escaped, "A")); !strings.Contains(got, `"id":"`+m.ToUpstream(Tool, "A", tool1)+`"`) {
+	if got := apply(escaped, m.Request(escaped, "A", nil)); !strings.Contains(got, `"id":"`+m.ToUpstream(Tool, "A", tool1)+`"`) {
 		t.Errorf("escaped ID: %s", got)
 	}
 }
@@ -129,11 +129,11 @@ const responseTemplate = `{"id":"<M1>","type":"message","role":"assistant","cont
 
 func TestResponseChangesOnlyIDs(t *testing.T) {
 	m := testMapper(t)
-	if got, want := string(m.Response([]byte(plain(responseTemplate)), "A")), expect(m, responseTemplate, m.ToClient); got != want {
+	if got, want := string(m.Response([]byte(plain(responseTemplate)), "A", nil)), expect(m, responseTemplate, m.ToClient); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 	for _, body := range []string{`{"input_tokens":12}`, `{"id":"` + msg1 + `","type":"error"}`, `{"type":"message","content":[]}`, `{"type":"message","request_id":"` + request1 + `"}`, `[]`, `null`, ``} {
-		if got := m.Response([]byte(body), "A"); got != nil {
+		if got := m.Response([]byte(body), "A", nil); got != nil {
 			t.Errorf("%s became %s", body, got)
 		}
 	}
@@ -142,7 +142,7 @@ func TestResponseChangesOnlyIDs(t *testing.T) {
 func TestErrorResponse(t *testing.T) {
 	m := testMapper(t)
 	const body = `{"type":"error","error":{"type":"overloaded_error","message":"` + request1 + `"},"request_id":"<R1>"}`
-	if got, want := string(m.Response([]byte(plain(body)), "A")), expect(m, body, m.ToClient); got != want {
+	if got, want := string(m.Response([]byte(plain(body)), "A", nil)), expect(m, body, m.ToClient); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 }
@@ -164,7 +164,7 @@ func TestRequestMapsUserID(t *testing.T) {
 		quote := func(s string) string {
 			return `{"metadata":{"user_id":"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"}}`
 		}
-		if got := apply([]byte(quote(in)), m.Request([]byte(quote(in)), "A")); got != quote(want) {
+		if got := apply([]byte(quote(in)), m.Request([]byte(quote(in)), "A", nil)); got != quote(want) {
 			t.Errorf("%s\ngot  %s\nwant %s", in, got, quote(want))
 		}
 	}
@@ -181,7 +181,7 @@ func TestRequestMapsBillingTags(t *testing.T) {
 		`{"system":"x-anthropic-billing-header:"}`, `{"system":[null,"x"]}`, `{"system":null}`, `{"system":[{"text":7}]}`,
 	} {
 		in := []byte(plain(body))
-		if got, want := apply(in, m.Request(in, "A")), expect(m, body, m.ToUpstream); got != want {
+		if got, want := apply(in, m.Request(in, "A", nil)), expect(m, body, m.ToUpstream); got != want {
 			t.Errorf("got  %s\nwant %s", got, want)
 		}
 	}
@@ -199,7 +199,7 @@ func TestEventsChangeOnlyIDs(t *testing.T) {
 		// Two events in one chunk.
 		"data: {\"type\":\"message_start\",\"message\":{\"id\":\"<M1>\",\"type\":\"message\"}}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"tool_use\",\"id\":\"<T1>\"}}\n\n",
 	} {
-		if got, want := string(m.Event([]byte(plain(event)), "A")), expect(m, event, m.ToClient); got != want {
+		if got, want := string(m.Event([]byte(plain(event)), "A", nil)), expect(m, event, m.ToClient); got != want {
 			t.Errorf("got  %q\nwant %q", got, want)
 		}
 	}
@@ -209,7 +209,7 @@ func TestEventsChangeOnlyIDs(t *testing.T) {
 		"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"" + request1 + "\"}}\n\n",
 		"event: ping\ndata: {\"type\": \"ping\"}\n\n", "\n", "",
 	} {
-		if got := m.Event([]byte(event), "A"); got != nil {
+		if got := m.Event([]byte(event), "A", nil); got != nil {
 			t.Errorf("%q became %q", event, got)
 		}
 	}
@@ -299,7 +299,7 @@ func TestRequestAgreesWithADecodedReference(t *testing.T) {
 		var want, got any
 		_ = json.Unmarshal(raw, &want)
 		reference(m, want)
-		edits := m.Request(raw, "A")
+		edits := m.Request(raw, "A", nil)
 		if len(edits) > 0 {
 			changed++
 		}
@@ -319,14 +319,14 @@ func FuzzMalformedInput(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {
 		at := 0
-		for _, e := range m.Request(b, "A") {
+		for _, e := range m.Request(b, "A", nil) {
 			if e.Start < at || e.End < e.Start || e.End > len(b) {
 				t.Fatalf("edit %+v after %d in %d bytes", e, at, len(b))
 			}
 			at = e.End
 		}
-		m.Response(b, "A")
-		m.Event(b, "A")
+		m.Response(b, "A", nil)
+		m.Event(b, "A", nil)
 	})
 }
 
@@ -334,7 +334,7 @@ func TestTruncatedInputIsLeftAlone(t *testing.T) {
 	m := testMapper(t)
 	body := []byte(plain(requestTemplate))
 	for i := range len(body) - 1 {
-		if edits := m.Request(body[:i], "A"); edits != nil {
+		if edits := m.Request(body[:i], "A", nil); edits != nil {
 			t.Fatalf("%d bytes gave %d edits", i, len(edits))
 		}
 	}
@@ -361,10 +361,10 @@ func TestLargeRequestIsFast(t *testing.T) {
 	}
 	m := testMapper(t)
 	start := time.Now()
-	edits := m.Request(body, "A")
+	edits := m.Request(body, "A", nil)
 	first := time.Since(start)
 	start = time.Now()
-	m.Request(body, "A")
+	m.Request(body, "A", nil)
 	t.Logf("%d MB, %d edits: %v, then %v", len(body)>>20, len(edits), first, time.Since(start))
 	if len(edits) != 2000 || first > 5*time.Second {
 		t.Fatalf("%d edits in %v", len(edits), first)
@@ -379,7 +379,7 @@ func BenchmarkRequest(b *testing.B) {
 			b.ReportAllocs()
 			b.SetBytes(int64(len(body)))
 			for b.Loop() {
-				m.Request(body, "A")
+				m.Request(body, "A", nil)
 			}
 		})
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kpatdev/quota-router/internal/idmap"
+	"github.com/kpatdev/quota-router/internal/session"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
@@ -355,5 +357,66 @@ func TestMappingRefusesWhatItCannotMap(t *testing.T) {
 		if resp, ok := out.(pluginapi.RequestInterceptResponse); err != nil || !ok || !resp.Terminate {
 			t.Errorf("%+v: %+v, %v", in, out, err)
 		}
+	}
+}
+
+func TestDashboardShowsTheIDsOfASession(t *testing.T) {
+	g := newRig(t, t.TempDir())
+	g.host.set("claude", "A", "B")
+	g.fetcher.set("A", 20, 10*time.Hour)
+	g.fetcher.set("B", 20, 80*time.Hour)
+	g.register("mode: active\nid_mapping: true")
+	g.refreshQuota()
+	const base = "/v0/management/plugins/quota-pilot"
+	g.pick("claude", "claude-opus-4-6", http.Header{"X-Claude-Code-Session-Id": {clientSession}}, "A", "B")
+	var list struct{ Sessions []struct{ Session string } }
+	_, body := g.mgmt("GET", base+"/sessions", nil, "")
+	if _ = json.Unmarshal([]byte(body), &list); len(list.Sessions) != 1 {
+		t.Fatal(body)
+	}
+	ids := func() (out struct {
+		Enabled  bool
+		Accounts []idmap.SessionLog
+	}) {
+		t.Helper()
+		status, body := g.mgmt("GET", base+"/sessions/ids", url.Values{"session": {list.Sessions[0].Session}}, "")
+		if status != 200 || json.Unmarshal([]byte(body), &out) != nil {
+			t.Fatal(status, body)
+		}
+		return out
+	}
+	send := func(account string) string {
+		req := pluginapi.RequestInterceptRequest{RequestID: "r", SourceFormat: "claude", ToFormat: "claude", Body: []byte(toolRequest(clientTool)), Metadata: map[string]any{"selected_auth_id": account, "caller_scope": session.CallerScope(clientKey)},
+			Headers: http.Header{"X-Claude-Code-Session-Id": {clientSession}, "Anthropic-New-Id": {"new"}, "X-Other-Id": {"not forwarded"}}}
+		g.call(pluginabi.MethodRequestInterceptAfter, req)
+		g.call(pluginabi.MethodResponseInterceptStreamChunk, pluginapi.StreamChunkInterceptRequest{RequestID: "r", SourceFormat: "claude", ChunkIndex: pluginapi.StreamChunkHeaderInitIndex, ResponseHeaders: http.Header{"Request-Id": {"req_secret"}, "X-New-Id": {"new"}}})
+		g.chunk("r", `data: {"type":"message_start","message":{"type":"message","id":"msg_01XFDUDYJgAACzvnptvVoYEL","content":[]}}`)
+		var states []string
+		for _, id := range ids().Accounts[0].IDs {
+			states = append(states, id.State+" "+id.Type)
+		}
+		slices.Sort(states)
+		return strings.Join(states, ", ")
+	}
+	const want = "mapped message, mapped session, mapped tool, removed request, unknown other, unknown other"
+	if got := send("A"); got != want {
+		t.Fatalf("got %s", got)
+	}
+	g.advance(time.Second)
+	send("B")
+	if got := ids(); !got.Enabled || len(got.Accounts) != 2 || got.Accounts[0].AuthID != "B" {
+		t.Fatalf("%+v", got)
+	}
+	for _, path := range []string{"/export", "/sessions", "/activity", "/overview"} {
+		if _, body := g.mgmt("GET", base+path, nil, ""); strings.Contains(body, clientSession) || strings.Contains(body, "req_secret") {
+			t.Errorf("%s contains IDs", path)
+		}
+	}
+	if status, _ := g.mgmt("GET", base+"/sessions/ids", nil, ""); status != 400 {
+		t.Errorf("without a session: %d", status)
+	}
+	g.reconfigure("mode: active\nid_mapping: false")
+	if got := ids(); got.Enabled || len(got.Accounts) != 0 {
+		t.Fatalf("still listed: %+v", got)
 	}
 }

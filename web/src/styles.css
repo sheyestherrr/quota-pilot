@@ -11,80 +11,85 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* The colors follow CPAMP, which shows this dashboard next to its own pages. Text
+   is darker or lighter than there where WCAG AA needs it. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b0c0e;
-  --surface: #111316;
-  --surface-2: #15181c;
-  --surface-3: #1b1f24;
-  --hover: #1a1e23;
-  --border: #23272e;
-  --border-strong: #30353d;
-  --text: #e7e9ec;
-  --text-2: #a3aab4;
-  --text-3: #8a919b;
-  --accent: #6ea4f7;
-  --accent-ink: #0b0c0e;
-  --accent-soft: rgba(110, 164, 247, 0.14);
-  --good: #2fb36a;
-  --good-soft: rgba(47, 179, 106, 0.13);
-  --warning: #f0b232;
-  --warning-soft: rgba(240, 178, 50, 0.13);
-  --critical: #e5534b;
-  --critical-soft: rgba(229, 83, 75, 0.14);
-  --info: #6ea4f7;
-  /* Lighter tones for text, WCAG AA on tinted pills and selected rows. */
-  --good-text: #38bd74;
+  --bg: #0d1524;
+  --surface: #161b28;
+  --surface-2: #1b212f;
+  --surface-3: #262c3a;
+  --hover: #20273a;
+  --border: #282e3b;
+  --border-strong: #3a4150;
+  --text: #e5e7eb;
+  --text-2: #aab1be;
+  --text-3: #959dac;
+  --accent: #60a5fa;
+  --accent-ink: #0d1524;
+  --accent-soft: rgba(96, 165, 250, 0.16);
+  --good: #34d399;
+  --good-soft: rgba(52, 211, 153, 0.14);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.14);
+  --critical: #f87171;
+  --critical-ink: #1f0a0a;
+  --critical-soft: rgba(248, 113, 113, 0.14);
+  --info: #60a5fa;
+  --good-text: var(--good);
   --warning-text: var(--warning);
-  --critical-text: #ef7a73;
-  --accent-text: var(--accent);
-  --muted-soft: rgba(140, 150, 165, 0.12);
-  --track: #22262c;
+  --critical-text: #fa8a8a;
+  --accent-text: #7cb5fb;
+  --muted-soft: rgba(148, 163, 184, 0.14);
+  --track: #2c3342;
   --claude: #d97757;
   --codex: #9aa7ff;
   --s1: #3987e5;
   --s2: #d95926;
   --s3: #199e70;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
-  --overlay: rgba(4, 5, 7, 0.6);
+  --overlay: rgba(6, 11, 21, 0.6);
 }
 
-:root[data-theme="light"] {
+/* CPAMP names its light theme "white". */
+:root[data-theme="light"],
+:root[data-theme="white"] {
   color-scheme: light;
-  --bg: #f6f7f9;
+  --bg: #edf5fe;
   --surface: #ffffff;
-  --surface-2: #fafbfc;
-  --surface-3: #f1f3f5;
-  --hover: #f3f5f8;
-  --border: #e3e6ea;
-  --border-strong: #d2d6dc;
-  --text: #15181c;
-  --text-2: #4d5560;
-  --text-3: #5f6772;
-  --accent: #2563d6;
+  --surface-2: #f6faff;
+  --surface-3: #e8f1fc;
+  --hover: #f1f7fe;
+  --border: #d8e5f2;
+  --border-strong: #c0d2e5;
+  --text: #2c3e50;
+  --text-2: #4b5a6a;
+  --text-3: #566475;
+  --accent: #2563eb;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(37, 99, 214, 0.1);
-  --good: #12804a;
-  --good-soft: rgba(18, 128, 74, 0.1);
-  --warning: #b77905;
-  --warning-soft: rgba(183, 121, 5, 0.12);
-  --critical: #c7362f;
-  --critical-soft: rgba(199, 54, 47, 0.1);
-  --info: #2563d6;
+  --accent-soft: rgba(59, 130, 246, 0.12);
+  --good: #16a34a;
+  --good-soft: rgba(34, 197, 94, 0.12);
+  --warning: #d97706;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --critical: #dc2626;
+  --critical-ink: #ffffff;
+  --critical-soft: rgba(239, 68, 68, 0.1);
+  --info: #2563eb;
   /* Darker tones for text on tinted pills (WCAG AA on the soft backgrounds, also over row hover). */
-  --good-text: #0b6438;
-  --warning-text: #7f5300;
-  --critical-text: #a3241e;
-  --accent-text: #1a4fae;
-  --muted-soft: rgba(80, 90, 105, 0.08);
-  --track: #e9ecf0;
+  --good-text: #11602f;
+  --warning-text: #7f4a00;
+  --critical-text: #a81d1d;
+  --accent-text: #1d4ed8;
+  --muted-soft: rgba(100, 116, 139, 0.12);
+  --track: #dfe9f4;
   --claude: #c2582f;
   --codex: #5560d6;
   --s1: #2a78d6;
   --s2: #eb6834;
   --s3: #1baf7a;
-  --shadow: 0 1px 2px rgba(15, 20, 30, 0.04), 0 8px 24px rgba(15, 20, 30, 0.08);
-  --overlay: rgba(20, 24, 30, 0.35);
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.1);
+  --overlay: rgba(15, 23, 42, 0.35);
 }
 
 /* Latin fonts stay first so that digits, "·", and "•" keep their narrow forms. */
@@ -177,7 +182,7 @@ a { color: var(--accent); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
 .btn.danger { color: var(--critical); border-color: color-mix(in srgb, var(--critical) 45%, var(--border)); }
-.btn.danger.solid { background: var(--critical); color: #fff; border-color: var(--critical); }
+.btn.danger.solid { background: var(--critical); color: var(--critical-ink); border-color: var(--critical); }
 .btn.ghost { background: none; border-color: transparent; color: var(--text-2); }
 .btn.ghost:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .btn.icon { width: 30px; padding: 0; }
@@ -241,7 +246,7 @@ a { color: var(--accent); }
 .dot.critical { background: var(--critical); box-shadow: 0 0 0 3px var(--critical-soft); }
 .pmark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; font-size: 10px; font-weight: 700; flex: none; color: #fff; }
 .pmark.claude { background: var(--claude); }
-.pmark.codex { background: var(--codex); color: #0b0c0e; }
+.pmark.codex { background: var(--codex); color: #0d1524; }
 .kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border-strong); color: var(--text-2); }
 
 /* ---------- Quota meter ---------- */
@@ -307,6 +312,7 @@ table.grid { width: 100%; border-collapse: collapse; }
   background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow);
   display: flex; flex-direction: column; animation: slide 180ms var(--ease);
 }
+.drawer.wide { width: min(780px, 100vw); }
 .drawer-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
 .drawer-head h2 { margin: 0; font-size: 15px; }
 .drawer-body { overflow-y: auto; padding: 16px 18px 32px; display: flex; flex-direction: column; gap: 18px; }
@@ -322,6 +328,15 @@ table.grid { width: 100%; border-collapse: collapse; }
 @keyframes pop { from { transform: translate(-50%, 6px); opacity: 0; } }
 
 .section-title { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); margin: 0 0 8px; }
+.row-actions { display: inline-flex; flex-direction: column; align-items: flex-end; }
+.id-options { display: flex; align-items: center; justify-content: flex-end; gap: 10px; font-size: 12.5px; color: var(--text-2); }
+.id-account { display: flex; flex-direction: column; gap: 14px; }
+.id-account .section-title { margin: 0; text-transform: none; letter-spacing: 0; }
+.id-title { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
+.ids td { vertical-align: top; overflow-wrap: anywhere; }
+.ids th:first-child { width: 110px; }
+.ids th:last-child { width: 36%; }
+.id-account .table-wrap { border: 1px solid var(--border); border-radius: var(--radius); }
 .kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; font-size: 12.5px; }
 .kv dt { color: var(--text-3); }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }

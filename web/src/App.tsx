@@ -13,6 +13,7 @@ import { OverviewPage } from "./pages/Overview";
 import { SessionsPage } from "./pages/Sessions";
 import { SettingsPage } from "./pages/Settings";
 import { UsagePage } from "./pages/Usage";
+import { setTheme, useTheme } from "./theme";
 import type { Overview, Provider } from "./types";
 
 export type ProviderFilter = "all" | Provider;
@@ -50,40 +51,20 @@ function useRoute(): [Route] {
   return [route];
 }
 
-// Theme preference is not sensitive, so it may persist.
-function initialTheme(): "dark" | "light" {
-  try {
-    const t = localStorage.getItem("qr-theme");
-    if (t === "light" || t === "dark") return t;
-  } catch {
-    /* storage disabled */
-  }
-  return "dark";
-}
-
 export function App() {
   const connection = useSyncExternalStore(onConnectionChange, getConnection);
   // Re-renders the whole tree when the language changes; nothing below is memoized.
   useSyncExternalStore(onLangChange, getLang);
-  const [theme, setTheme] = useState(initialTheme);
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem("qr-theme", theme);
-    } catch {
-      /* ignore */
-    }
-  }, [theme]);
-  const toggle = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
   return (
     <>
-      {connection.status === "connected" ? <Shell theme={theme} toggleTheme={toggle} /> : <ConnectionNotice connection={connection} />}
+      {connection.status === "connected" ? <Shell /> : <ConnectionNotice connection={connection} />}
       <Toasts />
     </>
   );
 }
 
-function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: () => void }) {
+function Shell() {
+  const { theme, hosted } = useTheme();
   const [route] = useRoute();
   const [provider, setProvider] = useState<ProviderFilter>("all");
   const [search, setSearch] = useState("");
@@ -147,9 +128,13 @@ function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: (
           </div>
           <div className="foot-row">
             <span>{t("Theme")}</span>
-            <button className="btn sm ghost" onClick={toggleTheme} aria-label={theme === "dark" ? t("Switch to light theme") : t("Switch to dark theme")}>
-              {theme === "dark" ? <IconSun /> : <IconMoon />} {theme === "dark" ? t("Light") : t("Dark")}
-            </button>
+            {hosted ? (
+              <span className="faint">{t("Same as CPAMP")}</span>
+            ) : (
+              <button className="btn sm ghost" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? t("Switch to light theme") : t("Switch to dark theme")}>
+                {theme === "dark" ? <IconSun /> : <IconMoon />} {theme === "dark" ? t("Light") : t("Dark")}
+              </button>
+            )}
           </div>
         </div>
       </nav>

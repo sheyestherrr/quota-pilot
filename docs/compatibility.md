@@ -28,7 +28,7 @@ The plugin needs CPA v8.1.30 or later, the first release with plugin ABI v2 and 
 - A connection closed without a response is retried on the same account.
 - A 503 fails over for one request and keeps the binding; the account is used again after recovery.
 - A Claude Code subagent inherits its parent session's account.
-- ID mapping is off by default. When it is on, the client receives other tool IDs, and the upstream gets its own IDs back in the next turn, also after a CPA restart and for streaming requests. The upstream sees other session, subagent, prompt, and request IDs, and the client no header that names the request or the organization. Failover, rebinding, retries, and subagent inheritance work as without mapping.
+- ID mapping is off by default. When it is on, the client receives other tool IDs, and the upstream gets its own IDs back in the next turn, also after a CPA restart and for streaming requests. The upstream sees other session, subagent, prompt, and request IDs, and the client no header that names the request or the organization. Failover, rebinding, retries, and subagent inheritance work as without mapping. The dashboard lists these IDs under their session, and the export contains none.
 - Bindings survive a CPA restart.
 - Streaming requests work.
 - Settings are changed through CPA's `PATCH …/config` and the plugin reloads them.

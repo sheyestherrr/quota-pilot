@@ -210,6 +210,10 @@ client ← CPA ←───────────────── plugin: de
 - **Usage records name the mapped session.** CPA reads the session from the headers that
   the hook returned. The plugin keeps a map from each mapped session identity to the
   client's for 24 hours and translates it back before it attributes the result.
+- **The dashboard shows what happened to each ID.** `idmap.Log` keeps the IDs of the last
+  100 sessions per account in memory, up to 200 per type, and `GET …/sessions/ids`
+  returns them. The scanner also reports members whose name looks like an ID but that it
+  does not map, so new API fields become visible. The log is not needed for the mapping.
 - **Failures end the request.** CPA ignores interceptor errors and would send the
   client's IDs. If the key cannot be used, or the account or request ID is missing, the
   plugin terminates the request with a 500. The dashboard shows why a key cannot be used;

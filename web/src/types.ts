@@ -181,6 +181,22 @@ export interface SessionRow {
   account_usable: boolean;
 }
 
+export interface SeenID {
+  type: string;
+  state: "mapped" | "removed" | "kept" | "text" | "unknown";
+  client?: string;
+  upstream?: string;
+  places: string[];
+  count?: number;
+  at: string;
+}
+
+export interface SessionIDs {
+  enabled: boolean;
+  accounts: { auth_id: string; at: string; ids: SeenID[] }[];
+  labels: Record<string, string> | null;
+}
+
 export interface Decision {
   id: number;
   at: string;

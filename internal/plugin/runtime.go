@@ -232,7 +232,7 @@ func (p *Runtime) Configure(cfg config.Config) {
 		p.router = router.New(cfg, p.Now)
 		p.tel = telemetry.New(cfg.HistoryRetention)
 		p.openStoreLocked(cfg.StateDir)
-		p.server = &mgmt.Server{Router: p.router, Telemetry: p.tel, Now: p.now, Info: p.info, Refresh: p.refresh}
+		p.server = &mgmt.Server{Router: p.router, Telemetry: p.tel, Now: p.now, Info: p.info, Refresh: p.refresh, IDs: p.mapping.log.Session}
 	} else {
 		p.router.Configure(cfg)
 		p.tel.SetRetention(cfg.HistoryRetention)
