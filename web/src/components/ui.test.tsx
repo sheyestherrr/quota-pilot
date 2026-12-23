@@ -1,7 +1,7 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { setLang } from "../i18n";
-import { QuotaMeter } from "./ui";
+import { Drawer, QuotaMeter } from "./ui";
 import type { QuotaWindow } from "../types";
 
 const NOW = Date.parse("2026-10-13T12:00:00Z");
@@ -56,5 +56,19 @@ describe("QuotaMeter", () => {
   it("renders a dash when there is no window", () => {
     render(<QuotaMeter w={undefined} label="Weekly" now={NOW} />);
     expect(screen.getByText("—")).toBeTruthy();
+  });
+});
+
+describe("Drawer", () => {
+  it("keeps the focus when the page re-renders, and closes with the latest callback", () => {
+    const [first, last] = [vi.fn(), vi.fn()];
+    const drawer = (onClose: () => void) => <Drawer title="Account" onClose={onClose}><input aria-label="Alias" /></Drawer>;
+    const { rerender } = render(drawer(() => first()));
+    screen.getByLabelText("Alias").focus();
+    rerender(drawer(() => last()));
+    expect(document.activeElement).toBe(screen.getByLabelText("Alias"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(first).not.toHaveBeenCalled();
+    expect(last).toHaveBeenCalledOnce();
   });
 });

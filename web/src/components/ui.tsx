@@ -195,6 +195,11 @@ export function SortHeader({ label, k, sort, setSort, className }: { label: stri
 /** Focus-trapping modal surface used by Drawer and Dialog. */
 function useModal(onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
+  // Callers pass a new function on each render, which must not move the focus.
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const el = ref.current;
@@ -203,7 +208,7 @@ function useModal(onClose: () => void) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        close.current();
       }
       if (e.key === "Tab") {
         const f = focusables();
@@ -223,7 +228,7 @@ function useModal(onClose: () => void) {
       document.removeEventListener("keydown", onKey);
       prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   return ref;
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { PageProps } from "../App";
 import { request } from "../api";
 import { IDDrawer } from "../components/IDDrawer";
@@ -35,7 +35,6 @@ export function SessionsPage({ provider, search, now }: PageProps) {
   const [confirmText, setConfirmText] = useState("");
   const [clearing, setClearing] = useState(false);
   const [shown, setShown] = useState<SessionRow>();
-  const hide = useCallback(() => setShown(undefined), []);
   const confirmId = useId();
 
   const all = q.data?.sessions ?? [];
@@ -206,7 +205,7 @@ export function SessionsPage({ provider, search, now }: PageProps) {
           </div>
         )}
       </section>
-      {shown && <IDDrawer row={shown} now={now} onClose={hide} />}
+      {shown && <IDDrawer row={shown} now={now} onClose={() => setShown(undefined)} />}
       {clearOpen && (
         <Dialog
           title={t("Clear session bindings?")}
