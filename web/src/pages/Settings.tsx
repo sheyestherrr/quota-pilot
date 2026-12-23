@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PageProps } from "../App";
-import { request } from "../api";
+import { forgetOwnKey, request } from "../api";
+import { ownKey } from "../cpaSession";
 import { IconDownload } from "../components/icons";
 import { Banner, Dialog, Pill, ProviderMark, providerName, Seg, Skeleton, Switch } from "../components/ui";
 import { clock, outcomeName, policyLabel, policyName, rankReason, reason } from "../format";
 import { toast, usePoll } from "../hooks";
 import { errorText, msg, rich, t, tn } from "../i18n";
-import { applySettings, fieldError, validate, type Validation } from "../settingsApi";
+import { applySettings, fieldError, requestRetry, validate, type Validation } from "../settingsApi";
 import type { Decision, NextUp, Provider, SchemaField, Settings } from "../types";
 
 type Draft = Record<string, unknown>;
@@ -31,10 +32,11 @@ export function SettingsPage({ reloadOverview }: PageProps) {
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [cpaRetry, setCpaRetry] = useState<number>();
+  const [hasOwnKey, setHasOwnKey] = useState(() => ownKey() !== "");
   const s = q.data;
 
   useEffect(() => {
-    request<Record<string, number>>("/v0/management/request-retry", { absolute: true }).then((r) => setCpaRetry(r["request-retry"]), () => undefined);
+    requestRetry().then(setCpaRetry, () => undefined);
   }, []);
 
   const patch = useMemo(() => {
@@ -130,6 +132,15 @@ export function SettingsPage({ reloadOverview }: PageProps) {
               <span className="faint mono" style={{ fontSize: 11 }}>{t("config generation {id}", { id: s.generation })}</span>
             </div>
           </section>
+          {hasOwnKey && (
+            <section className="panel">
+              <div className="panel-head"><h2>{t("Management key")}</h2></div>
+              <div className="panel-body" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <span className="muted" style={{ fontSize: 12 }}>{t("The key entered in this dashboard is saved in this browser.")}</span>
+                <div><button className="btn sm" onClick={() => { forgetOwnKey(); setHasOwnKey(false); }}>{t("Remove the saved key")}</button></div>
+              </div>
+            </section>
+          )}
         </div>
       </div>
       {dirty && (

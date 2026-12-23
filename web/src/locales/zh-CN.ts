@@ -53,11 +53,17 @@ export const zh: Record<string, string> = {
 
   // Connection to CPA
   "Connecting to CPA": "正在连接 CPA",
-  "Sign in to CPA first": "请先登录 CPA",
+  "Management key required": "需要管理密钥",
   "Could not connect to CPA": "无法连接 CPA",
-  "Sign in on CPA's management page with “Remember password” selected. This dashboard then opens automatically. Use the same address for both pages.":
-    "请在 CPA 管理页面勾选“记住密码”并登录，本面板随后自动打开。两个页面须使用相同的地址访问。",
-  "Open CPA's management page": "打开 CPA 管理页面",
+  "Management key": "管理密钥",
+  "The password of the management page (CPA or CPAMP) at this address. Once accepted, it is saved in this browser and not asked for again.":
+    "即在当前地址登录管理页面（CPA 或 CPAMP）时使用的密码。验证通过后保存在当前浏览器中，以后无需再次输入。",
+  "Save and open": "保存并打开",
+  "You can also sign in on the management page with “Remember password” (“Remember credential” in CPAMP) selected. This dashboard then opens automatically.":
+    "也可以在管理页面勾选“记住密码”（CPAMP 中为“记住凭证”）并登录，本面板随后自动打开。",
+  "Open the management page": "打开管理页面",
+  "The key entered in this dashboard is saved in this browser.": "在本面板输入的密钥保存在当前浏览器中。",
+  "Remove the saved key": "清除已保存的密钥",
   "Retry": "重试",
 
   // Time
@@ -499,7 +505,11 @@ export const zh: Record<string, string> = {
   // Errors raised by the dashboard
   "CLIProxyAPI is unreachable.": "无法连接 CLIProxyAPI。",
   "This browser has no remembered CPA sign-in.": "当前浏览器中没有已保存的 CPA 登录信息。",
-  "CPA rejected the remembered management key.": "CPA 拒绝了已保存的管理密钥，该密钥可能已更换。",
+  "The management page was signed in to without “Remember password” (“Remember credential” in CPAMP), so its key cannot be used here.": "登录管理页面时未勾选“记住密码”（CPAMP 中为“记住凭证”），本面板无法读取其密钥。",
+  "CPA's management page is connected to another address ({address}). Its key is not used here.": "管理页面连接的是其他地址（{address}），其密钥不用于当前地址。",
+  "The sign-in saved by CPA's management page has an unknown format.": "无法识别管理页面保存的登录信息。",
+  "CPA rejected the management key. It may be wrong or have changed.": "CPA 拒绝了管理密钥，密钥可能有误或已更换。",
+  "CPA's configuration interface is not available at this address. Change the setting in config.yaml.": "当前地址无法使用 CPA 的配置接口，请在 config.yaml 中修改设置。",
   "CPA blocked this address after too many failed attempts. Try again in {time}.": "失败次数过多，CPA 已暂时禁止当前地址访问。请在 {time}后重试。",
   "CPA has no management key configured.": "CPA 未设置管理密钥。",
   "Remote management is disabled for this address.": "CPA 未允许从当前地址进行远程管理。",

@@ -1,7 +1,7 @@
-// Management API client. It uses the key CPA's panel remembers, holds it in this
-// module's memory, and never stores it itself or puts it in a URL.
+// Management API client. It uses the key found by cpaSession.ts, holds it in this
+// module's memory, and never puts it in a URL.
 // Error messages stay in English here; errorText() localizes them for display.
-import { CPA_STORAGE_KEY, cpaKey } from "./cpaSession";
+import { CPA_STORAGE_KEY, OWN_STORAGE_KEY, ownKey, panelKey, setOwnKey, type Problem } from "./cpaSession";
 import { goDuration } from "./format";
 import { msg, t } from "./i18n";
 
@@ -11,6 +11,7 @@ export const API_BASE = `/v0/management/plugins/${PLUGIN_ID}`;
 export type Connection = { status: "connecting" | "connected" } | { status: "failed"; error: ApiError };
 
 let managementKey = "";
+let tried = ""; // The remembered keys at the last attempt.
 let connection: Connection = { status: "connecting" };
 let attempt = 0;
 const listeners = new Set<() => void>();
@@ -29,29 +30,58 @@ export function onConnectionChange(fn: () => void) {
   return () => listeners.delete(fn);
 }
 
-/** Signs in with the key CPA's panel remembers. */
-export async function connect() {
+/** The remembered keys, the panel's first: it follows key changes in CPA. */
+const remembered = () => [...new Set([panelKey().key, ownKey()])].filter(Boolean);
+
+const problems: Record<Problem, string> = {
+  signed_out: msg("This browser has no remembered CPA sign-in."),
+  not_remembered: msg("The management page was signed in to without “Remember password” (“Remember credential” in CPAMP), so its key cannot be used here."),
+  other_address: msg("CPA's management page is connected to another address ({address}). Its key is not used here."),
+  unreadable: msg("The sign-in saved by CPA's management page has an unknown format."),
+};
+
+/** Signs in with `entered`, which is remembered once CPA accepts it, or with the remembered keys. */
+export async function connect(entered = "") {
   const mine = ++attempt;
-  managementKey = cpaKey();
-  if (!managementKey) {
-    update({ status: "failed", error: new ApiError(401, "no_key", msg("This browser has no remembered CPA sign-in.")) });
+  const keys = entered ? [entered] : remembered();
+  tried = remembered().join("\n");
+  if (!keys.length) {
+    managementKey = "";
+    const { problem = "signed_out", address = "" } = panelKey();
+    update({ status: "failed", error: new ApiError(401, "no_key", address ? t(problems[problem], { address }) : problems[problem]) });
     return;
   }
   update({ status: "connecting" });
   let next: Connection = { status: "connected" };
-  try {
-    // One request before the pages start polling: CPA blocks an address after five rejected keys.
-    await request("/settings");
-  } catch (e) {
-    next = { status: "failed", error: e instanceof ApiError ? e : new ApiError(0, "unknown", String(e)) };
+  for (const key of keys) {
+    managementKey = key;
+    next = { status: "connected" };
+    try {
+      // One request before the pages start polling: CPA blocks an address after five rejected keys.
+      await request("/settings");
+    } catch (e) {
+      next = { status: "failed", error: e instanceof ApiError ? e : new ApiError(0, "unknown", String(e)) };
+    }
+    if (mine !== attempt) return;
+    if (next.status === "connected" && entered) setOwnKey(entered);
+    const rejected = next.status === "failed" && next.error.status === 401;
+    if (rejected && key === ownKey()) setOwnKey("");
+    if (!rejected) break;
   }
-  if (mine === attempt) update(next);
+  tried = remembered().join("\n");
+  update(next);
 }
 
-/** Follows sign-in, sign-out, and key changes in CPA's panel in this browser. */
+/** Forgets the key entered in this dashboard, and stops using it. */
+export function forgetOwnKey() {
+  setOwnKey("");
+  if (!remembered().includes(managementKey)) void connect();
+}
+
+/** Follows sign-in, sign-out, and key changes in this browser. */
 export function followCpa() {
   window.addEventListener("storage", (e) => {
-    if ((e.key === CPA_STORAGE_KEY || e.key === null) && cpaKey() !== managementKey) void connect();
+    if ((e.key === CPA_STORAGE_KEY || e.key === OWN_STORAGE_KEY || e.key === null) && remembered().join("\n") !== tried) void connect();
   });
 }
 
@@ -103,7 +133,7 @@ export async function request<T>(path: string, init: { method?: string; body?: u
 function messageFor(status: number, detail = "") {
   switch (status) {
     case 401:
-      return msg("CPA rejected the remembered management key.");
+      return msg("CPA rejected the management key. It may be wrong or have changed.");
     case 403: {
       const wait = detail.match(/^IP banned .* Try again in (\S+)$/)?.[1];
       if (wait) return t("CPA blocked this address after too many failed attempts. Try again in {time}.", { time: goDuration(wait) });

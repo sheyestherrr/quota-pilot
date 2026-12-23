@@ -30,17 +30,17 @@ describe("language", () => {
   it("switches the page and remembers the choice", async () => {
     render(<App />);
     await act(connect);
-    expect(screen.getByRole("heading", { name: "请先登录 CPA" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "需要管理密钥" })).toBeTruthy();
     expect(document.documentElement.lang).toBe("zh-CN");
 
     fireEvent.click(screen.getByRole("button", { name: "English" }));
-    expect(screen.getByRole("heading", { name: "Sign in to CPA first" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Management key required" })).toBeTruthy();
     expect(document.documentElement.lang).toBe("en");
     expect(localStorage.getItem("qr-lang")).toBe("en");
 
     fireEvent.click(screen.getByRole("button", { name: "中文" }));
     expect(getLang()).toBe("zh-CN");
-    expect(screen.getByRole("heading", { name: "请先登录 CPA" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "需要管理密钥" })).toBeTruthy();
   });
 });
 

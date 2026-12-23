@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { connect, type Connection } from "../api";
 import { errorText, t } from "../i18n";
 import { Logo } from "./icons";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { Skeleton } from "./ui";
 
-/** Shown until the dashboard is connected. It never asks for a key: signing in is CPA's job. */
+/** Shown until the dashboard is connected. The key is asked for only when none can be found in this browser. */
 export function ConnectionNotice({ connection }: { connection: Connection }) {
+  const [key, setKey] = useState("");
   if (connection.status !== "failed") {
     return (
       <main className="notice" aria-label={t("Connecting to CPA")}>
@@ -28,11 +30,22 @@ export function ConnectionNotice({ connection }: { connection: Connection }) {
           <span className="spacer" />
           <LanguageSwitch />
         </div>
-        <h1>{signIn ? t("Sign in to CPA first") : t("Could not connect to CPA")}</h1>
+        <h1>{signIn ? t("Management key required") : t("Could not connect to CPA")}</h1>
         <p role="alert">{errorText(connection.error)}</p>
-        {signIn && <p className="muted">{t("Sign in on CPA's management page with “Remember password” selected. This dashboard then opens automatically. Use the same address for both pages.")}</p>}
+        {signIn && (
+          <form className="field" onSubmit={(e) => { e.preventDefault(); if (key.trim()) void connect(key.trim()); setKey(""); }}>
+            <label htmlFor="management-key">{t("Management key")}</label>
+            <input id="management-key" className="input" type="password" autoComplete="current-password" required value={key}
+              aria-describedby="management-key-help" onChange={(e) => setKey(e.target.value)} />
+            <span id="management-key-help" className="hint">
+              {t("The password of the management page (CPA or CPAMP) at this address. Once accepted, it is saved in this browser and not asked for again.")}
+            </span>
+            <button className="btn primary" type="submit">{t("Save and open")}</button>
+          </form>
+        )}
+        {signIn && <p className="hint">{t("You can also sign in on the management page with “Remember password” (“Remember credential” in CPAMP) selected. This dashboard then opens automatically.")}</p>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {signIn && <a className="btn primary" href="/management.html" target={target} rel="noopener">{t("Open CPA's management page")}</a>}
+          {signIn && <a className="btn" href="/management.html" target={target} rel="noopener">{t("Open the management page")}</a>}
           <button className="btn" type="button" onClick={() => void connect()}>{t("Retry")}</button>
         </div>
       </div>

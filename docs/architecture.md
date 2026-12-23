@@ -247,12 +247,17 @@ complexity for no integrity gain over atomic rename (ADR 0003).
   are unauthenticated, so they contain no data.
 - All data comes from management routes under
   `/v0/management/plugins/quota-pilot/`, which CPA authenticates with the
-  management key. The dashboard reads the key CPA's management page remembers in
-  `localStorage` (same origin; `web/src/cpaSession.ts`) and does not store it itself.
+  management key. The dashboard reads the key that the management page (the
+  official panel or CPAMP) remembers in `localStorage` (same origin;
+  `web/src/cpaSession.ts`). If there is none or CPA rejects it, the dashboard asks
+  for the key once and remembers it in `localStorage` as well.
 - Settings are written through CPA's own `PATCH
   /v0/management/plugins/quota-pilot/config`, so `config.yaml` stays the
   single source of truth and CPA hot-reloads the plugin. The plugin validates
-  first via its own endpoint.
+  first via its own endpoint. CPA plans to remove its own endpoints under
+  `/v0/management` on 2027-01-01; plugin routes stay. The dashboard then writes the
+  section through `/v8/management/config/plugins/configs/quota-pilot`. It does not
+  use v8 earlier, because a v8 write converts the whole `config.yaml` to the v8 layout.
 
 ## Compatibility boundaries and gaps
 

@@ -126,12 +126,13 @@ docker compose -f deploy/docker-compose.yml up -d
 
 ## 管理面板
 
-登录 CPA 管理页面（`http://<cpa-host>:8317/management.html`）时勾选“记住密码”，然后在菜单中打开 **Quota Pilot**。也可以直接访问 `http://<cpa-host>:8317/v0/resource/plugins/quota-pilot/index.html`。
+登录 CPA 管理页面（`http://<cpa-host>:8317/management.html`）后，在菜单中打开 **Quota Pilot**。也可以直接访问 `http://<cpa-host>:8317/v0/resource/plugins/quota-pilot/index.html`。使用 [CPAMP](https://github.com/cpamp-hq/cpamp) 时，将地址替换为 CPAMP 的地址。
 
-管理面板沿用 CPA 的登录状态，不单独要求输入密钥。以下情况无法自动登录，面板会给出提示：
-- 登录 CPA 时未勾选“记住密码”，或已在 CPA 中退出登录。
-- 管理密钥已更换。请在 CPA 管理页面重新登录。
-- 两个页面的地址不同，例如一个使用 `localhost`，另一个使用 IP 地址。
+CPA 要求访问插件数据时提供管理密钥。管理面板按以下顺序获取密钥：
+1. **自动读取。** 登录管理页面时勾选“记住密码”（CPAMP 中为“记住凭证”），管理面板即可直接打开。支持 CPA 官方面板和 CPAMP。
+2. **输入一次。** 无法自动读取时，管理面板会说明原因并要求输入密钥。验证通过后，密钥保存在当前浏览器中，以后无需再次输入。请输入在当前地址登录管理页面时使用的密码：经 CPAMP 访问时为 CPAMP 的管理员密钥，不是 CPA 的管理密钥。
+
+以下情况需要重新输入：更换浏览器或访问地址、清除浏览器数据、更换密钥。在“设置”页面可以清除已保存的密钥。
 
 管理面板支持简体中文和英文，默认为简体中文。在侧边栏底部切换语言，所选语言保存在当前浏览器中。
 
@@ -157,7 +158,7 @@ docker compose -f deploy/docker-compose.yml up -d
 <img src="docs/screenshots/zh-CN/sessions-mobile-dark.png" width="200" alt="移动端会话页">
 </p>
 
-设置通过 CPA 自身的 `PATCH /v0/management/plugins/quota-pilot/config` 保存，因此 `config.yaml` 始终是唯一的配置来源。CPA 无需重启即可重新加载插件，会话绑定和额度数据在重新加载后保留。
+设置通过 CPA 自身的 `PATCH /v0/management/plugins/quota-pilot/config` 保存，因此 `config.yaml` 始终是唯一的配置来源。CPA 移除该接口后，自动改用 `/v8/management/config`。CPA 无需重启即可重新加载插件，会话绑定和额度数据在重新加载后保留。
 
 ## 配置
 
@@ -281,7 +282,7 @@ CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁�
 - **机密信息不会离开插件。** OAuth 令牌、刷新令牌、授权请求头、API 密钥、凭据文件、请求正文和提示词文本不会出现在管理面板响应、日志、导出内容或状态文件中。插件测试套件使用模拟机密检查所有管理路由和状态文件。
 - **标识符最小化。** 会话 ID 仅以（客户端密钥作用域、会话 ID）的 SHA-256 截断哈希形式存储。账号 ID 是凭据文件名，通常包含邮箱地址。管理面板以缩略形式显示账号 ID（`claude-w•••@•••.example.json`），设置 `account_alias` 后显示别名。导出内容使用不透明标识代替账号 ID。管理 API 的响应包含完整 ID，因为刷新等操作需要使用。
 - **ID 映射密钥。** `idmap.key` 仅保存在状态目录中，文件权限为 `0600`，不会出现在管理面板、日志或导出内容中。持有该文件即可还原映射后的 ID。
-- **管理密钥。** 管理面板读取 CPA 管理页面在“记住密码”后保存于浏览器 `localStorage` 的密钥，仅用于访问同一 CPA 的管理 API。面板自身不另外保存密钥，也不将其写入 URL。CPA 对该密钥只做混淆，不加密，请勿在公用设备上勾选“记住密码”。
+- **管理密钥。** 管理面板使用管理页面保存在浏览器 `localStorage` 中的密钥，或在管理面板中输入的密钥，仅用于访问同一地址的管理 API，不写入 URL。输入的密钥在验证通过后也保存在 `localStorage` 中，不会保存到服务器。两者都只做混淆，不加密，请勿在公用设备上保存密钥。
 - **静态资源不含数据**，并使用严格的 CSP（`default-src 'self'`，无内联脚本、无第三方来源、无统计分析）。
 - **额度轮询**依次使用账号代理、环境变量代理和直连，不跟随重定向。设置了 `base_url` 的凭据不参与轮询。全局代理的限制见[配置](#配置)。
 - **修改类路由**要求使用 JSON，请求正文上限为 64 KiB。具有破坏性的清除会话操作需要提供明确的确认字符串。

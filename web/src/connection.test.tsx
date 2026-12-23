@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { connect, followCpa, getConnection, request } from "./api";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { connect, followCpa, forgetOwnKey, getConnection, request } from "./api";
 import { App } from "./App";
-import { CPA_STORAGE_KEY, cpaKey } from "./cpaSession";
+import { CPA_STORAGE_KEY, OWN_STORAGE_KEY, ownKey, panelKey, setOwnKey } from "./cpaSession";
 import { setLang } from "./i18n";
+import { applySettings, requestRetry } from "./settingsApi";
 
 // Written by obfuscateData() of CPA's panel (Cli-Proxy-API-Management-Center v1.29.9) on localhost:3000.
 const WRITTEN_BY_CPA = "enc::v2::GE4aWREGClpDVkMRGUQ1BBEQSwAYGxEXBUhKAh8bDBMNDwoPGFVQUVxYTV9WV1JeUVcGAQxDBDkKAVsXQwQMXgNICRAQF9/c44rn10cBUQYKHwQKBxkePwISHx8AARAYCURCRQYRRQ8GFx0LEEIPUlMdCg==";
+
+// Written by obfuscateData() of CPAMP v1.14.14 on localhost:3000. CPAMP 2.x writes the official format.
+const WRITTEN_BY_CPAMP_1 = "enc::v2::GE4aWREGClpDVkMRGUQ1BBEQSwAYGxEXBUhKAh8bDBMNDwoPAghPXF9TQ0BKAhIaW1RVXVUNGCJICVBVWg1IEgRERhIcT5DGvNPhwEFZUBdIHhECEAQVNR0FQQsDHQdDVhwdBhFHHxJGVREfAEIeUFVIBA==";
 
 function store(managementKey: string | undefined, { apiBase = window.location.origin, legacy = false } = {}) {
   const value = JSON.stringify({ state: { apiBase, managementKey, rememberPassword: managementKey !== undefined }, version: 0 });
@@ -39,29 +43,35 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe("cpaKey", () => {
+describe("panelKey", () => {
   it("reads what CPA's panel writes", () => {
     expect(window.location.host).toBe("localhost:3000");
     localStorage.setItem(CPA_STORAGE_KEY, WRITTEN_BY_CPA);
-    expect(cpaKey()).toBe("test-key-密钥");
+    expect(panelKey()).toEqual({ key: "test-key-密钥" });
+    localStorage.setItem(CPA_STORAGE_KEY, WRITTEN_BY_CPAMP_1);
+    expect(panelKey()).toEqual({ key: "test-key-密钥" });
   });
 
   it("reads the format of older panels", () => {
     store("old-key", { legacy: true });
-    expect(cpaKey()).toBe("old-key");
+    expect(panelKey().key).toBe("old-key");
   });
 
   it("ignores a key that belongs to another CPA", () => {
     store("other-key", { apiBase: "http://other.example:8317" });
-    expect(cpaKey()).toBe("");
+    expect(panelKey()).toEqual({ key: "", problem: "other_address", address: "http://other.example:8317" });
   });
 
-  it("returns nothing when the key is not remembered or the entry is damaged", () => {
-    expect(cpaKey()).toBe("");
+  it("tells why there is no key", () => {
+    expect(panelKey().problem).toBe("signed_out");
+    store("ignored", { apiBase: "" });
+    expect(panelKey()).toEqual({ key: "", problem: "signed_out" });
     store(undefined);
-    expect(cpaKey()).toBe("");
+    expect(panelKey()).toEqual({ key: "", problem: "not_remembered" });
     localStorage.setItem(CPA_STORAGE_KEY, "enc::v2::%%%");
-    expect(cpaKey()).toBe("");
+    expect(panelKey().problem).toBe("unreadable");
+    localStorage.setItem(CPA_STORAGE_KEY, "enc::v2::AAAA");
+    expect(panelKey().problem).toBe("unreadable");
   });
 });
 
@@ -77,14 +87,85 @@ describe("connection", () => {
     expect(document.querySelector("input[type=password]")).toBeNull();
   });
 
-  it("sends nothing without a remembered key and points to CPA", async () => {
+  it("sends nothing without a remembered key and asks for it", async () => {
     serve(200);
     render(<App />);
     await act(connect);
     expect(calls).toEqual([]);
-    expect(screen.getByRole("heading", { name: "请先登录 CPA" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "打开 CPA 管理页面" }).getAttribute("href")).toBe("/management.html");
-    expect(document.querySelector("input")).toBeNull();
+    expect(screen.getByRole("heading", { name: "需要管理密钥" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "打开管理页面" }).getAttribute("href")).toBe("/management.html");
+    expect(screen.getByLabelText("管理密钥").getAttribute("type")).toBe("password");
+  });
+
+  it.each([
+    ["登录管理页面时未勾选“记住密码”（CPAMP 中为“记住凭证”），本面板无法读取其密钥。", undefined, undefined],
+    ["管理页面连接的是其他地址（http://other.example:8317），其密钥不用于当前地址。", "key", "http://other.example:8317"],
+  ])("explains: %s", async (text, key, apiBase) => {
+    store(key, { apiBase });
+    serve(200);
+    render(<App />);
+    await act(connect);
+    expect(calls).toEqual([]);
+    expect(screen.getByRole("alert").textContent).toBe(text);
+  });
+
+  const enter = async (key: string) => {
+    fireEvent.change(screen.getByLabelText("管理密钥"), { target: { value: key } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "保存并打开" })));
+  };
+
+  it("remembers an entered key once CPA accepts it", async () => {
+    serve(200);
+    render(<App />);
+    await act(connect);
+    await enter(" my-key ");
+    await waitFor(() => expect(getConnection().status).toBe("connected"));
+    expect(calls[0]).toEqual({ path: "settings", key: "Bearer my-key" });
+    expect(localStorage.getItem(OWN_STORAGE_KEY)).not.toContain("my-key");
+    expect(ownKey()).toBe("my-key");
+
+    // Reopening the page asks for nothing, even after a sign-out in CPA's panel.
+    await act(connect);
+    await announce();
+    expect(getConnection().status).toBe("connected");
+    expect(calls.filter((c) => c.path === "settings")).toHaveLength(2);
+
+    await act(async () => forgetOwnKey());
+    expect(localStorage.getItem(OWN_STORAGE_KEY)).toBeNull();
+    expect(getConnection().status).toBe("failed");
+  });
+
+  it("does not remember a rejected key", async () => {
+    serve(401, { error: "invalid management key" });
+    render(<App />);
+    await act(connect);
+    await enter("typo");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("CPA 拒绝了管理密钥，密钥可能有误或已更换。"));
+    expect(calls).toHaveLength(1);
+    expect(ownKey()).toBe("");
+  });
+
+  it("falls back to the entered key when CPA rejects the panel's", async () => {
+    store("stale");
+    setOwnKey("good");
+    calls = [];
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      const key = (init.headers as Record<string, string>).Authorization;
+      calls.push({ path, key });
+      return new Response("{}", { status: key === "Bearer good" ? 200 : 401 });
+    });
+    await connect();
+    expect(getConnection().status).toBe("connected");
+    await announce();
+    expect(calls.map((c) => c.key)).toEqual(["Bearer stale", "Bearer good"]);
+  });
+
+  it("forgets an entered key that CPA no longer accepts", async () => {
+    setOwnKey("old");
+    serve(401, { error: "invalid management key" });
+    await connect();
+    expect(calls).toHaveLength(1);
+    expect(ownKey()).toBe("");
   });
 
   it("tries a rejected key once, because CPA blocks an address after five failures", async () => {
@@ -94,7 +175,7 @@ describe("connection", () => {
     await act(connect);
     await announce();
     expect(calls).toHaveLength(1);
-    expect(screen.getByRole("alert").textContent).toContain("CPA 拒绝了已保存的管理密钥");
+    expect(screen.getByRole("alert").textContent).toContain("CPA 拒绝了管理密钥");
   });
 
   it("explains a blocked address", async () => {
@@ -117,7 +198,7 @@ describe("connection", () => {
 
     localStorage.removeItem(CPA_STORAGE_KEY);
     await announce();
-    expect(screen.getByRole("heading", { name: "请先登录 CPA" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "需要管理密钥" })).toBeTruthy();
   });
 
   it("stops the pages when the key is rejected later", async () => {
@@ -127,5 +208,48 @@ describe("connection", () => {
     serve(401, { error: "invalid management key" });
     await expect(request("/overview")).rejects.toThrow();
     expect(getConnection().status).toBe("failed");
+  });
+});
+
+describe("CPA's configuration interface", () => {
+  const section = { enabled: true, account_alias: { a: "Alice", b: "Bob" }, strategy: "balanced" };
+  let sent: string[] = [];
+  let written: unknown;
+  function cpa(v0: number, v8: number) {
+    sent = [];
+    written = undefined;
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+      if (path.endsWith("/settings/validate")) return json({ valid: true, generation: "g2" });
+      if (path.endsWith("/settings")) return json({ generation: "g2" });
+      sent.push(`${init.method} ${path}`);
+      const status = path.startsWith("/v0/") ? v0 : v8;
+      if (status !== 200) return json({}, status);
+      if (init.body) written = JSON.parse(init.body as string);
+      return json(path.endsWith("request-retry") ? (path.startsWith("/v0/") ? { "request-retry": 3 } : 4) : section);
+    });
+  }
+
+  it("uses the old endpoints while CPA has them", async () => {
+    cpa(200, 200);
+    expect(await requestRetry()).toBe(3);
+    await applySettings({ account_alias: { a: "Alice" } });
+    expect(sent).toEqual(["GET /v0/management/request-retry", "PATCH /v0/management/plugins/quota-pilot/config"]);
+  });
+
+  it("writes the whole section through v8 once they are retired, so that removed aliases go away", async () => {
+    cpa(404, 200);
+    expect(await requestRetry()).toBe(4);
+    await applySettings({ account_alias: { a: "Alice" } });
+    expect(sent.slice(-2)).toEqual(["GET /v8/management/config/plugins/configs/quota-pilot", "PUT /v8/management/config/plugins/configs/quota-pilot"]);
+    expect(written).toEqual({ enabled: true, account_alias: { a: "Alice" }, strategy: "balanced" });
+  });
+
+  it("does not retry a refused change, and explains a missing interface", async () => {
+    cpa(400, 200);
+    await expect(applySettings({ strategy: "balanced" })).rejects.toThrow("请求失败");
+    expect(sent).toHaveLength(1);
+    cpa(404, 404);
+    await expect(applySettings({ strategy: "balanced" })).rejects.toThrow("config.yaml");
   });
 });

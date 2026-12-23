@@ -1,6 +1,6 @@
 # Limitations
 
-Known limits of quota-pilot 2.0.1, grouped by cause. Each item says what happens and what to do about it.
+Known limits of quota-pilot 2.0.2, grouped by cause. Each item says what happens and what to do about it.
 
 ## Imposed by CPA's plugin interface
 
@@ -67,7 +67,9 @@ These apply only when `id_mapping` is on. It is off by default.
 
 ## Dashboard
 
-- **The dashboard depends on CPA's remembered sign-in.** It has no key input of its own. It needs CPA's management page (`disable-control-panel: false`) signed in with "Remember password" in the same browser and under the same address. The storage format belongs to that page and is not a public interface, so a CPA panel update can require a plugin update.
+- **Opening without a key depends on the management page's storage.** The dashboard reads what CPA's official panel and CPAMP save with "Remember password" ("Remember credential" in CPAMP). That format is not a public interface and can change with a panel update. The dashboard then asks for the key once and remembers it itself.
+- **The saved key belongs to one browser and one address.** Another browser or address asks for it again. It is obfuscated, not encrypted.
+- **Saving settings through CPAMP 1.x needs a CPA with `/v0/management`.** CPA plans to remove its own endpoints there on 2027-01-01, and CPAMP 1.x does not forward the v8 ones. With such a CPA, use CPA's own address or edit `config.yaml`. The dashboard's other pages do not use these endpoints.
 - **Account IDs appear in management API responses** because actions such as refresh need them. The UI displays them shortened, or uses your `account_alias`; exports replace them with opaque handles. Anyone with the management key can see full IDs.
 - **Data is polled**, not pushed: every 5 s for activity, 10 s for the overview, accounts, and sessions, 30 s for usage. The UI can be that far behind.
 - **Tested in Chromium only** (desktop and mobile emulation). Other evergreen browsers are expected to work but were not tested.

@@ -133,12 +133,13 @@ Plugin state (session bindings, quota cache, usage history, ID mapping key) is w
 
 ## Dashboard
 
-Sign in to CPA's management page (`http://<cpa-host>:8317/management.html`) with "Remember password" selected, then open **Quota Pilot** from its menu. You can also open `http://<cpa-host>:8317/v0/resource/plugins/quota-pilot/index.html` directly.
+Sign in to CPA's management page (`http://<cpa-host>:8317/management.html`), then open **Quota Pilot** from its menu. You can also open `http://<cpa-host>:8317/v0/resource/plugins/quota-pilot/index.html` directly. With [CPAMP](https://github.com/cpamp-hq/cpamp), use CPAMP's address instead.
 
-The dashboard uses CPA's sign-in and never asks for the key. It shows a notice instead when:
-- you signed in to CPA without "Remember password", or signed out of it;
-- the management key has changed: sign in to CPA's management page again;
-- the two pages are opened under different addresses, such as `localhost` and an IP address.
+CPA requires the management key for plugin data. The dashboard gets it in this order:
+1. **Automatically.** Sign in to the management page with "Remember password" ("Remember credential" in CPAMP) selected, and the dashboard opens by itself. This works with CPA's official panel and with CPAMP.
+2. **Entered once.** Otherwise the dashboard tells why and asks for the key. Once accepted, the key is saved in this browser and not asked for again. Enter the password of the management page at the same address: through CPAMP that is CPAMP's admin key, not CPA's management key.
+
+The key has to be entered again in another browser, at another address, after clearing browser data, and after the key has changed. The Settings page can remove the saved key.
 
 The dashboard is available in Simplified Chinese (default) and English. Switch at the bottom of the sidebar; the choice is stored in the browser.
 
@@ -164,7 +165,7 @@ Light and dark themes, desktop and mobile:
 <img src="docs/screenshots/sessions-mobile-dark.png" width="200" alt="Sessions on mobile">
 </p>
 
-Settings are saved through CPA's own `PATCH /v0/management/plugins/quota-pilot/config`, so `config.yaml` remains the single source of truth and CPA reloads the plugin without a restart. Session bindings and quota data are kept across the reload.
+Settings are saved through CPA's own `PATCH /v0/management/plugins/quota-pilot/config`, so `config.yaml` remains the single source of truth. Once CPA removes that endpoint, `/v8/management/config` is used instead. CPA reloads the plugin without a restart. Session bindings and quota data are kept across the reload.
 
 ## Configuration
 
@@ -288,7 +289,7 @@ This plugin is a drop-in replacement for quota-reset-router. The plugin IDs diff
 - **No secrets leave the plugin.** OAuth tokens, refresh tokens, authorization headers, API keys, credential files, request bodies, and prompt text never appear in dashboard responses, logs, exports, or the state file. The plugin test suite checks every management route and the state file for synthetic secrets.
 - **Identifiers are minimized.** Session IDs are stored only as truncated SHA-256 hashes of (client key scope, session ID). Account IDs are credential file names and often contain an email address. The dashboard displays them shortened (`claude-w•••@•••.example.json`) unless you set an `account_alias`. Exports replace them with opaque handles. Management API responses include full IDs, because actions such as refresh need them.
 - **ID mapping key.** `idmap.key` is kept only in the state directory with mode `0600`. It never appears in the dashboard, logs, or exports. Whoever has the file can restore mapped IDs.
-- **Management key.** The dashboard reads the key that CPA's management page keeps in the browser's `localStorage` when "Remember password" is selected, and uses it only for the management API of the same CPA. It does not store the key itself or put it in URLs. CPA obfuscates the stored key but does not encrypt it, so do not select "Remember password" on a shared device.
+- **Management key.** The dashboard uses the key that the management page keeps in the browser's `localStorage`, or the key entered in the dashboard, and only for the management API at the same address. It never puts the key in URLs. An entered key is also kept in `localStorage` once accepted, never on the server. Both are obfuscated, not encrypted, so do not save the key on a shared device.
 - **Static assets carry no data** and are served with a strict CSP (`default-src 'self'`, no inline scripts, no third-party origins, no analytics).
 - **Quota polling** uses account proxies, then environment proxies, then direct, and never follows redirects. Credentials with `base_url` are not polled. See the configuration reference for the global proxy limitation.
 - **Mutating routes** require JSON, cap bodies at 64 KiB, and the destructive one (clear sessions) requires an explicit confirmation string.

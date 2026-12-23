@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.2 (2026-12-23)
+
+### Added
+
+- **The dashboard can remember the management key itself.** When it finds no usable sign-in in the browser, it asks for the key once and saves it there after CPA accepts it. The Settings page can remove it.
+- The notice tells why the management page's sign-in cannot be used: signed out, not remembered, connected to another address, or an unknown format.
+
+### Fixed
+
+- The dashboard opens without a key in CPAMP 1.x when "Remember credential" is selected. CPAMP 1.x saves its sign-in in a slightly different format, so the dashboard always asked to sign in to CPA first.
+- Settings can still be saved after CPA removes its own endpoints under `/v0/management`, planned for 2027-01-01. The dashboard then uses `/v8/management/config`.
+
 ## 2.0.1 (2026-12-23)
 
 ### Fixed
