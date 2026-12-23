@@ -22,6 +22,7 @@ The first release of this fork under its own plugin ID. It can be installed next
 
 - The host smoke test checks ID mapping across turns, streaming, and a CPA restart.
 - `make native-test` loads the library through the SDK's ABI v2 client (`tests/native`, Go) instead of Python `ctypes`.
+- CI also runs on `dev`, checks the dashboard's accessibility, reports known vulnerabilities in Go dependencies, and checks versions and links before building a release. A release no longer waits for macOS runners that GitHub cannot provide.
 
 ## 1.1.1 (2026-12-16)
 

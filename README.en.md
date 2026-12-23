@@ -328,6 +328,7 @@ make build        # dist/<target>/quota-pilot.<so|dylib|dll>
 make native-test  # Linux: load the library through plugin ABI v2
 make host-test    # run the official CPA release with the plugin against local TLS fixtures
 make zip          # dist/release/quota-pilot_<version>_<target>.zip
+make release-check # check that plugin ID, version, and repository links agree
 make load-test    # load the zip into the official CPA; TARGET must match this machine
 make demo         # CPA + plugin + synthetic accounts and traffic on :18318 (management key: demo-management-key)
 cd web && pnpm test                          # dashboard unit tests
@@ -350,11 +351,12 @@ The `darwin_amd64` library is built with Go 1.26.10 plus [`scripts/go-tls-slot.p
 
 ## Release
 
-Each release contains `checksums.txt` and one `quota-pilot_<version>_<os>_<arch>.zip` per target, holding the plugin, `LICENSE`, and `THIRD_PARTY_NOTICES.md`.
+Each release contains `checksums.txt` and one `quota-pilot_<version>_<os>_<arch>.zip` per target, holding the plugin, `LICENSE`, and `THIRD_PARTY_NOTICES.md`. If GitHub has no macOS runner available or a macOS test fails, the release omits that macOS zip and its notes name the missing target.
 
-1. Set `Version` in `internal/plugin/runtime.go` and merge to `main`.
-2. Push the tag `v<version>`. CI builds and tests every target, attests build provenance, and creates a draft release.
-3. Review the draft and publish it.
+1. Set the version in `internal/plugin/runtime.go` and `web/package.json`, and add a `## <version> (YYYY-MM-DD)` section to `CHANGELOG.md`. Check with `make release-check TAG=v<version>`, then merge to `main`.
+2. Push the tag `v<version>`. CI builds and tests every target, attests build provenance, and creates a draft release. Its notes come from the `CHANGELOG.md` section.
+3. To add missing macOS zips, re-run the failed macOS jobs before publishing; this updates the draft.
+4. Review the draft and publish it.
 
 ## Third-party notices
 

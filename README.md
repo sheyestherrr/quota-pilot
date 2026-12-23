@@ -321,6 +321,7 @@ make build        # dist/<target>/quota-pilot.<so|dylib|dll>
 make native-test  # Linux：通过插件 ABI v2 加载动态库
 make host-test    # 使用本地 TLS 测试服务运行官方 CPA 和插件
 make zip          # dist/release/quota-pilot_<version>_<target>.zip
+make release-check # 检查插件 ID、版本号和仓库地址是否一致
 make load-test    # 将 ZIP 加载到官方 CPA；TARGET 必须与本机一致
 make demo         # 在 :18318 运行 CPA、插件、模拟账号和模拟流量（管理密钥：demo-management-key）
 cd web && pnpm test                          # 管理面板单元测试
@@ -343,11 +344,12 @@ python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化�
 
 ## 发布
 
-每个版本包含 `checksums.txt`，以及每个目标平台对应的 `quota-pilot_<version>_<os>_<arch>.zip`。ZIP 中包含插件、`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。
+每个版本包含 `checksums.txt`，以及每个目标平台对应的 `quota-pilot_<version>_<os>_<arch>.zip`。ZIP 中包含插件、`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。GitHub 未能分配 macOS 运行器或 macOS 测试未通过时，该版本不含对应的 macOS 文件，发布说明会列出缺少的平台。
 
-1. 在 `internal/plugin/runtime.go` 中设置 `Version`，并合并到 `main`。
-2. 推送标签 `v<version>`。CI 构建并测试所有目标平台，生成构建来源证明，并创建草稿版本。
-3. 检查草稿版本并发布。
+1. 在 `internal/plugin/runtime.go` 和 `web/package.json` 中设置版本号，在 `CHANGELOG.md` 中添加 `## <version> (YYYY-MM-DD)` 章节。执行 `make release-check TAG=v<version>` 检查，然后合并到 `main`。
+2. 推送标签 `v<version>`。CI 构建并测试所有目标平台，生成构建来源证明，并创建草稿版本。发布说明取自 `CHANGELOG.md` 的对应章节。
+3. 如需补充缺少的 macOS 文件，在发布前重新运行失败的 macOS 任务，草稿版本随之更新。
+4. 检查草稿版本并发布。
 
 ## 第三方声明
 
