@@ -250,6 +250,50 @@ func TestAcceptanceThroughRPC(t *testing.T) {
 	}
 }
 
+// While CPA starts, host.auth.list returns the files on disk without IDs. That
+// must not mark restored accounts as removed, which would let sessions rebind.
+func TestAccountListWithoutIDsKeepsRestoredAccounts(t *testing.T) {
+	dir := t.TempDir()
+	g := newRig(t, dir)
+	g.host.set("claude", "A", "B")
+	g.fetcher.set("A", 20, 10*time.Hour)
+	g.fetcher.set("B", 20, 80*time.Hour)
+	g.register("mode: active")
+	g.refreshQuota()
+	h := headersFor("claude", "s1")
+	if got := g.pick("claude", "claude-opus-4-6", h, "A", "B"); got != "A" {
+		t.Fatalf("new session should prefer A, got %q", got)
+	}
+	g.p.Shutdown()
+
+	g2 := newRig(t, dir)
+	g2.now = g.clock().Add(time.Minute)
+	g2.host.set("claude", "A", "B")
+	for i := range g2.host.entries {
+		g2.host.entries[i].ID, g2.host.entries[i].AuthIndex = "", ""
+	}
+	g2.register("mode: active")
+	if n := g2.p.SyncRoster(); n != 0 {
+		t.Fatalf("accounts without IDs were counted: %d", n)
+	}
+	accounts := g2.p.router.Accounts()
+	if len(accounts) != 2 {
+		t.Fatalf("restored %d accounts, want 2", len(accounts))
+	}
+	for _, a := range accounts {
+		if !a.Present {
+			t.Errorf("%s was marked as removed", a.ID)
+		}
+	}
+	// A is briefly not offered: the session must return to it.
+	if got := g2.pick("claude", "claude-opus-4-6", h, "B"); got != "B" {
+		t.Fatalf("got %q, want B while A is not offered", got)
+	}
+	if got := g2.pick("claude", "claude-opus-4-6", h, "A", "B"); got != "A" {
+		t.Fatalf("the session was moved to %q", got)
+	}
+}
+
 func TestShadowModeNeverRoutes(t *testing.T) {
 	g := newRig(t, t.TempDir())
 	g.host.set("claude", "A")

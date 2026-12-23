@@ -18,6 +18,10 @@ The first release of this fork under its own plugin ID. It can be installed next
 - `id_mapping_per_account` (default on): each account sees its own IDs for the same conversation.
 - The dashboard shows an error while the ID mapping key cannot be used. Claude requests are refused until then.
 
+### Fixed
+
+- Accounts are known within seconds after CPA starts instead of after about 30 s. Until then, a restart showed every account as removed, and a session whose account was briefly unavailable could move to another account for good.
+
 ### Tests
 
 - The host smoke test checks ID mapping across turns, streaming, and a CPA restart.

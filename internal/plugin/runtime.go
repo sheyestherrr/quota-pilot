@@ -50,27 +50,26 @@ type Runtime struct {
 	NewFetcher func() quota.Fetcher
 	Sleep      func(time.Duration)
 
-	mu          sync.Mutex
-	cfg         config.Config
-	router      *router.Router
-	tel         *telemetry.Recorder
-	store       *store.Store
-	loadRes     string
-	fetcher     quota.Fetcher
-	server      *mgmt.Server
-	cancel      context.CancelFunc
-	done        chan struct{}
-	wake        chan struct{}
-	started     time.Time
-	saveErr     string
-	savedAt     time.Time
-	panics      atomic.Uint64
-	failed      atomic.Bool
-	running     atomic.Bool
-	rosterEmpty atomic.Bool
-	quiesced    atomic.Bool // host is draining: decline picks until reconfigured
-	configErr   string
-	mapping     mapping
+	mu        sync.Mutex
+	cfg       config.Config
+	router    *router.Router
+	tel       *telemetry.Recorder
+	store     *store.Store
+	loadRes   string
+	fetcher   quota.Fetcher
+	server    *mgmt.Server
+	cancel    context.CancelFunc
+	done      chan struct{}
+	wake      chan struct{}
+	started   time.Time
+	saveErr   string
+	savedAt   time.Time
+	panics    atomic.Uint64
+	failed    atomic.Bool
+	running   atomic.Bool
+	quiesced  atomic.Bool // host is draining: decline picks until reconfigured
+	configErr string
+	mapping   mapping
 }
 
 func (p *Runtime) now() time.Time {
@@ -358,10 +357,10 @@ func (p *Runtime) loop(ctx context.Context, wake chan struct{}, fetcher quota.Fe
 		case <-tick.C:
 		}
 		now := time.Now()
-		// CPA loads auth files after plugins register, so poll the roster
-		// quickly until it shows accounts (or the first minute passes).
+		// CPA loads accounts after plugins register, and not all at once, so
+		// read the roster often during the first minute.
 		every := rosterEvery
-		if p.rosterEmpty.Load() && now.Sub(started) < time.Minute {
+		if now.Sub(started) < time.Minute {
 			every = 2 * time.Second
 		}
 		if now.Sub(lastRoster) >= every {
@@ -423,6 +422,11 @@ func (p *Runtime) SyncRoster() int {
 	n := 0
 	roster := make([]router.RosterEntry, 0, len(entries))
 	for _, e := range entries {
+		if e.ID == "" {
+			// CPA lists the files on disk, without IDs, until its accounts are
+			// loaded. Keep the restored accounts instead of marking them removed.
+			return 0
+		}
 		provider := e.Provider
 		if provider == "" {
 			provider = e.Type
@@ -438,7 +442,6 @@ func (p *Runtime) SyncRoster() int {
 		})
 	}
 	p.router.SyncRoster(roster)
-	p.rosterEmpty.Store(n == 0)
 	return n
 }
 
