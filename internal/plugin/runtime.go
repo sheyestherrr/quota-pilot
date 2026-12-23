@@ -24,7 +24,7 @@ import (
 )
 
 // Version is the plugin release version.
-const Version = "1.1.1"
+const Version = "2.0.0"
 
 const (
 	rosterEvery    = 30 * time.Second
@@ -208,8 +208,8 @@ func registration(cfg config.Config) any {
 	}{
 		pluginabi.SchemaVersion,
 		pluginapi.Metadata{
-			Name: config.PluginID, Version: Version, Author: "kpatdev (fork of Shreyash/webdevcaptain's quota-reset-router)",
-			GitHubRepository: "https://github.com/sheyestherrr/quota-router", ConfigFields: fields,
+			Name: config.PluginID, Version: Version, Author: "sheyestherrr (fork of kpatdev's quota-router, based on Shreyash/webdevcaptain's quota-reset-router)",
+			GitHubRepository: "https://github.com/sheyestherrr/quota-pilot", ConfigFields: fields,
 		},
 		capabilities,
 	}

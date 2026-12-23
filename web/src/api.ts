@@ -5,7 +5,7 @@ import { CPA_STORAGE_KEY, cpaKey } from "./cpaSession";
 import { goDuration } from "./format";
 import { msg, t } from "./i18n";
 
-export const PLUGIN_ID = "kpatdev-quota-router";
+export const PLUGIN_ID = "quota-pilot";
 export const API_BASE = `/v0/management/plugins/${PLUGIN_ID}`;
 
 export type Connection = { status: "connecting" | "connected" } | { status: "failed"; error: ApiError };

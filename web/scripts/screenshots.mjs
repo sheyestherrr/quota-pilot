@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 import { signIn } from "./signin.mjs";
 
-const base = process.env.QR_URL ?? "http://127.0.0.1:18318/v0/resource/plugins/kpatdev-quota-router/index.html";
+const base = process.env.QR_URL ?? "http://127.0.0.1:18318/v0/resource/plugins/quota-pilot/index.html";
 const key = process.env.QR_KEY ?? "demo-management-key";
 const out = process.argv[2] ?? "../docs/screenshots";
 const pages = process.argv.slice(3).length ? process.argv.slice(3) : ["overview", "accounts", "sessions", "activity", "usage", "settings"];

@@ -1,4 +1,4 @@
-// Shapes returned by /v0/management/plugins/kpatdev-quota-router/*.
+// Shapes returned by /v0/management/plugins/quota-pilot/*.
 // Percentages: `used_percent` is utilization and `remaining_percent` is capacity
 // left, both 0–100, computed server-side so the UI never inverts a value.
 

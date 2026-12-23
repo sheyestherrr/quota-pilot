@@ -25,7 +25,7 @@ import time
 import urllib.error
 import urllib.request
 
-PLUGIN = "kpatdev-quota-router"
+PLUGIN = "quota-pilot"
 API = "/v0/management/plugins/" + PLUGIN
 CLAUDE_MODEL = "claude-opus-4-6"
 CODEX_MODEL = os.environ.get("CPA_TEST_CODEX_MODEL") or "gpt-6.3-astra"

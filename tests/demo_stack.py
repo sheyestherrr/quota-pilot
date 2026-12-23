@@ -70,7 +70,7 @@ def main():
         (auths / (a.split("@")[0] + "@example.invalid.json")).write_text(json.dumps(doc))
     plugins = root / "plugins"
     plugins.mkdir()
-    (plugins / ("kpatdev-quota-router" + library.suffix)).write_bytes(library.read_bytes())
+    (plugins / ("quota-pilot" + library.suffix)).write_bytes(library.read_bytes())
     (root / "config.yaml").write_text(f"""host: 0.0.0.0
 port: 18318
 auth-dir: {auths}
@@ -87,7 +87,7 @@ plugins:
   enabled: true
   dir: {plugins}
   configs:
-    kpatdev-quota-router:
+    quota-pilot:
       enabled: true
       priority: 10
       mode: active
@@ -100,7 +100,7 @@ plugins:
     host = hs.Host(binary, root, cert)
     host.start()
     host.wait(lambda: len(json.loads(host.request(hs.API + "/accounts"))["accounts"]) == len(quotas), "accounts", timeout=60)
-    print("demo ready. Sign in at http://127.0.0.1:18318/management.html with \"Remember password\" selected, then open Quota Router. Management key:", hs.MGMT_KEY, flush=True)
+    print("demo ready. Sign in at http://127.0.0.1:18318/management.html with \"Remember password\" selected, then open Quota Pilot. Management key:", hs.MGMT_KEY, flush=True)
 
     sessions = [f"demo-{i}" for i in range(9)]
     rnd = random.Random(7)

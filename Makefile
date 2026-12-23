@@ -3,7 +3,7 @@ GO_VERSION := 1.26.10
 # SHA-256 of https://go.dev/dl/go$(GO_VERSION).src.tar.gz, the source of the patched darwin_amd64 toolchain.
 GO_SRC_SHA256 := fd63e883ba2f2bfca93c1646b31ebef63e2b1e4d2b317c9789d976a68d81f36f
 CPA_VERSION := 8.1.36
-PLUGIN := kpatdev-quota-router
+PLUGIN := quota-pilot
 VERSION := $(shell sed -n 's/^const Version = "\(.*\)"/\1/p' internal/plugin/runtime.go)
 TARGETS := linux_amd64 linux_arm64 darwin_amd64 darwin_arm64 windows_amd64
 
@@ -94,7 +94,7 @@ release-assets:
 
 native-test:
 	$(LINUX_ONLY)
-	$(call docker,$(TARGET_ARCH)) $(ISOLATED) -e SSL_CERT_FILE=/tmp/quota-router-fixture.pem $(IMAGE) go run ./tests/native $(LIB)
+	$(call docker,$(TARGET_ARCH)) $(ISOLATED) -e SSL_CERT_FILE=/tmp/quota-pilot-fixture.pem $(IMAGE) go run ./tests/native $(LIB)
 
 # On macOS this runs on the host, so it needs the fixture setup from .github/workflows/ci.yml; TARGET must match the machine.
 host-test: cpa

@@ -95,7 +95,7 @@ function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: (
   useEffect(() => setNavOpen(false), [route]);
   const pageTitle = t(meta.label);
   useEffect(() => {
-    document.title = `${pageTitle} · Quota Router`;
+    document.title = `${pageTitle} · Quota Pilot`;
   }, [pageTitle]);
 
   const groups = [...new Set(routes.map((r) => r.group))];
@@ -108,7 +108,7 @@ function Shell({ theme, toggleTheme }: { theme: "dark" | "light"; toggleTheme: (
         <div className="brand">
           <span className="brand-mark"><Logo /></span>
           <div>
-            <div className="brand-name">Quota Router</div>
+            <div className="brand-name">Quota Pilot</div>
             <div className="brand-sub">{t("CLIProxyAPI plugin")}{ov ? ` · v${ov.plugin.version}` : ""}</div>
           </div>
         </div>

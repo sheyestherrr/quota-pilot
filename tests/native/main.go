@@ -40,7 +40,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
-const base = "/v0/management/plugins/kpatdev-quota-router"
+const base = "/v0/management/plugins/quota-pilot"
 
 var (
 	claudeIDs = []string{"a-seven-days", "b-two-days", "c-one-day", "z-five-hours"}
@@ -255,7 +255,7 @@ func (l library) status() map[string]any {
 func main() {
 	log.SetFlags(log.Lshortfile)
 	check(len(os.Args) == 2 && os.Getenv("PLUGIN_ISOLATED_TEST") == "1", "run only inside the network-isolated test container")
-	dir := must(os.MkdirTemp("", "quota-router-native-"))
+	dir := must(os.MkdirTemp("", "quota-pilot-native-"))
 	defer os.RemoveAll(dir)
 	f := &fixture{hours: map[string]int{"codex-later": 48, "codex-sooner": 5}, exhausted: map[string]bool{}, methods: map[string]bool{}}
 	for i, h := range []int{168, 48, 24, 5} {

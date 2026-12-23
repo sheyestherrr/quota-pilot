@@ -54,7 +54,7 @@ func Resources() []pluginapi.ResourceRoute {
 	for _, f := range assetFiles() {
 		r := pluginapi.ResourceRoute{Path: ResourceBase + "/" + f}
 		if f == "index.html" {
-			r.Menu = "Quota Router"
+			r.Menu = "Quota Pilot"
 			r.Description = "Claude 和 Codex 账号的额度、会话亲和与路由管理面板"
 		}
 		out = append(out, r)

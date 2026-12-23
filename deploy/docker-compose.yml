@@ -1,10 +1,10 @@
-# CLIProxyAPI with the kpatdev-quota-router plugin.
+# CLIProxyAPI with the quota-pilot plugin.
 #
-#   1. Put kpatdev-quota-router.so (linux_amd64 or linux_arm64 build) in ./plugins/.
+#   1. Put quota-pilot.so (linux_amd64 or linux_arm64 build) in ./plugins/.
 #   2. Copy config.example.yaml to ./config.yaml and set your keys.
 #   3. docker compose up -d
 #
-# Plugin state (session bindings, quota cache, history) lives in ./plugins/kpatdev-quota-router-data,
+# Plugin state (session bindings, quota cache, history) lives in ./plugins/quota-pilot-data,
 # which this file already persists through the plugins volume. Move it elsewhere by setting
 # state_dir in config.yaml and mounting that path.
 services:

@@ -71,7 +71,7 @@ func TestServeOverABIv2(t *testing.T) {
 	}
 
 	var page pluginapi.ManagementResponse
-	req := pluginapi.ManagementRequest{Method: "GET", Path: "/v0/management/plugins/kpatdev-quota-router/status"}
+	req := pluginapi.ManagementRequest{Method: "GET", Path: "/v0/management/plugins/quota-pilot/status"}
 	if err := serveFrame(t, pluginabi.MethodManagementHandle, req, &page, answer); err != nil || page.StatusCode != 200 || !json.Valid(page.Body) {
 		t.Fatalf("status page: %d %s, %v", page.StatusCode, page.Body, err)
 	}

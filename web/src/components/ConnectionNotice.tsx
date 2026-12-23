@@ -22,7 +22,7 @@ export function ConnectionNotice({ connection }: { connection: Connection }) {
         <div className="brand" style={{ padding: 0 }}>
           <span className="brand-mark"><Logo /></span>
           <div>
-            <div className="brand-name">Quota Router</div>
+            <div className="brand-name">Quota Pilot</div>
             <div className="brand-sub">{t("CLIProxyAPI plugin")}</div>
           </div>
           <span className="spacer" />

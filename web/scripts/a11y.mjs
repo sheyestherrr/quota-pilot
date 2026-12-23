@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
 import { signIn } from "./signin.mjs";
 
-const base = process.env.QR_URL ?? "http://127.0.0.1:18318/v0/resource/plugins/kpatdev-quota-router/index.html";
+const base = process.env.QR_URL ?? "http://127.0.0.1:18318/v0/resource/plugins/quota-pilot/index.html";
 const key = process.env.QR_KEY ?? "demo-management-key";
 const pages = ["overview", "accounts", "sessions", "activity", "usage", "settings"];
 const viewports = { desktop: { width: 1440, height: 960 }, mobile: { width: 390, height: 844 } };

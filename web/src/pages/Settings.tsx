@@ -91,7 +91,7 @@ export function SettingsPage({ reloadOverview }: PageProps) {
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `quota-router-diagnostics-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+      a.download = `quota-pilot-diagnostics-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch (e) {
@@ -107,7 +107,7 @@ export function SettingsPage({ reloadOverview }: PageProps) {
           <p className="faint" style={{ margin: 0, fontSize: 12 }}>
             {rich("Settings are saved to CLIProxyAPI's {file} under {path} and applied by a hot reload. Bindings, quota data, and history are kept across the reload.", {
               file: <code>config.yaml</code>,
-              path: <code>plugins.configs.kpatdev-quota-router</code>,
+              path: <code>plugins.configs.quota-pilot</code>,
             })}
           </p>
           {groups.map(({ g, fields }) => (

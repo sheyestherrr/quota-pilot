@@ -1,8 +1,8 @@
-# kpatdev-quota-router
+# quota-pilot
 
 简体中文 | [English](README.en.md)
 
-kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)（CPA）的调度插件，用于管理 Claude 和 Codex 的 OAuth 账号。它让每个会话固定使用同一账号，并将新会话分配给额度最可能过期浪费的账号。插件内置管理面板。
+quota-pilot 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)（CPA）的调度插件，用于管理 Claude 和 Codex 的 OAuth 账号。它让每个会话固定使用同一账号，并将新会话分配给额度最可能过期浪费的账号。插件内置管理面板。
 
 - **额度感知：** 读取每个账号的 5-hour、Weekly、Monthly 额度窗口，以及按模型（Sonnet、Opus 等）划分的额度窗口。新会话默认分配给 Weekly 额度最早重置的账号，也可以改用其他策略。
 - **会话感知：** 同一 Claude Code 或 Codex 会话（包括其子代理）的请求使用同一账号，以保持提示词缓存有效。额度变化不会使进行中的会话切换账号。
@@ -10,7 +10,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 - **ID 映射（可选）：** 客户端与 Claude 使用不同的工具 ID、消息 ID 和容器 ID，前缀和长度保持不变，下一轮请求中自动还原。默认关闭。
 - **无需修改 CPA：** 以 CPA 原生插件形式运行（ABI v2、schema 16），可由官方 CPA v8.1.30 及更高版本直接加载。
 
-- **作者：** kpatdev（派生自 Shreyash/[webdevcaptain](https://github.com/webdevcaptain) 的 quota-reset-router）
+- **作者：** sheyestherrr（派生自 [kpatdev/quota-router](https://github.com/kpatdev/quota-router)，后者派生自 Shreyash/[webdevcaptain](https://github.com/webdevcaptain) 的 quota-reset-router）
 - **许可证：** [MIT](LICENSE)
 
 > 本项目与 Anthropic、OpenAI 和 CLIProxyAPI 均无隶属关系，也未获其认可。通过代理使用订阅凭据前，请先查阅各服务商的条款。
@@ -24,6 +24,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 - [Docker](#docker)
 - [管理面板](#管理面板)
 - [配置](#配置)
+- [与 kpatdev-quota-router 共存](#与-kpatdev-quota-router-共存)
 - [从 quota-reset-router 迁移](#从-quota-reset-router-迁移)
 - [安全与隐私](#安全与隐私)
 - [兼容性](#兼容性)
@@ -62,8 +63,8 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 
 ## 安装
 
-1. 从[最新版本](https://github.com/sheyestherrr/quota-router/releases/latest)下载适用于当前平台的 `kpatdev-quota-router_<version>_<os>_<arch>.zip`，并使用 `checksums.txt` 校验。如需验证构建来源，执行 `gh attestation verify <zip> --repo sheyestherrr/quota-router`。
-2. 将 `kpatdev-quota-router.so`（Linux）、`.dylib`（macOS）或 `.dll`（Windows）解压到 CPA 的插件目录（`plugins.dir`）。插件必须是普通文件，CPA 不加载符号链接。
+1. 从[最新版本](https://github.com/sheyestherrr/quota-pilot/releases/latest)下载适用于当前平台的 `quota-pilot_<version>_<os>_<arch>.zip`，并使用 `checksums.txt` 校验。如需验证构建来源，执行 `gh attestation verify <zip> --repo sheyestherrr/quota-pilot`。
+2. 将 `quota-pilot.so`（Linux）、`.dylib`（macOS）或 `.dll`（Windows）解压到 CPA 的插件目录（`plugins.dir`）。插件必须是普通文件，CPA 不加载符号链接。
 3. 将以下内容合并到 `config.yaml`：
 
    ```yaml
@@ -71,7 +72,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
      enabled: true
      dir: plugins
      configs:
-       kpatdev-quota-router:
+       quota-pilot:
          enabled: true
          priority: 10
          mode: shadow      # 仅记录决策；确认无误后改为 active
@@ -79,7 +80,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 
 4. 重启 CPA，打开[管理面板](#管理面板)。在 `shadow` 模式下，“路由记录”页显示插件*原本会*选择的账号。确认结果符合预期后，在管理面板的“设置”页或 `config.yaml` 中设置 `mode: active`。
 
-`priority` 决定插件的先后顺序，与账号无关。CPA 只使用优先级最高的调度插件。
+`priority` 决定插件的先后顺序，与账号无关。CPA 按 `priority` 从高到低调用调度插件，并采用第一个给出结果的插件。
 
 ## Docker
 
@@ -88,7 +89,7 @@ kpatdev-quota-router 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxy
 本仓库发布包含各平台 ZIP 和 `checksums.txt` 的版本后，在 CLIProxyAPI 的插件商店中添加以下自定义商店地址：
 
 ```text
-https://raw.githubusercontent.com/sheyestherrr/quota-router/main/registry.json
+https://raw.githubusercontent.com/sheyestherrr/quota-pilot/main/registry.json
 ```
 
 也可以将以下设置合并到现有 Docker 部署的 `config.yaml`，并保留已有的商店源和插件配置：
@@ -98,15 +99,15 @@ plugins:
   enabled: true
   dir: /CLIProxyAPI/plugins
   store-sources:
-    - https://raw.githubusercontent.com/sheyestherrr/quota-router/main/registry.json
+    - https://raw.githubusercontent.com/sheyestherrr/quota-pilot/main/registry.json
   configs:
-    kpatdev-quota-router:
+    quota-pilot:
       enabled: true
       priority: 10
       mode: shadow
 ```
 
-`/CLIProxyAPI/plugins` 必须挂载到持久化的主机目录或 Docker 卷。修改部署配置后重启 CPA，再从商店安装 **Quota Router**。安装后打开管理面板，照常使用命令行客户端，并在“路由记录”页检查决策。确认无误后，在“设置”页切换为 `active`。
+`/CLIProxyAPI/plugins` 必须挂载到持久化的主机目录或 Docker 卷。修改部署配置后重启 CPA，再从商店安装 **Quota Pilot**。安装后打开管理面板，照常使用命令行客户端，并在“路由记录”页检查决策。确认无误后，在“设置”页切换为 `active`。
 
 `registry.json` 推送到 `main` 后，上述地址才会生效。仅有清单无法安装未发布的插件：商店从本仓库最新的 GitHub 正式版本下载二进制文件。
 
@@ -116,16 +117,16 @@ plugins:
 
 ```sh
 mkdir -p plugins auths
-cp kpatdev-quota-router.so plugins/          # linux_amd64 或 linux_arm64 版本
+cp quota-pilot.so plugins/          # linux_amd64 或 linux_arm64 版本
 cp deploy/config.example.yaml config.yaml    # 设置 api-keys 和管理密钥
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-插件状态（会话绑定、额度缓存、用量历史、ID 映射密钥）写入 `plugins/kpatdev-quota-router-data/`，该目录位于 compose 文件已挂载的 `plugins` 卷中。执行 `docker restart`、`docker compose down`/`up` 或升级镜像后，绑定仍然保留。`tests/docker_persistence.py` 使用官方镜像验证这一行为。如需更换状态目录，设置 `state_dir` 并挂载对应路径。两个 CPA 容器不能共用同一状态目录，否则第二个容器不会持久化状态，管理面板会显示相应提示。
+插件状态（会话绑定、额度缓存、用量历史、ID 映射密钥）写入 `plugins/quota-pilot-data/`，该目录位于 compose 文件已挂载的 `plugins` 卷中。执行 `docker restart`、`docker compose down`/`up` 或升级镜像后，绑定仍然保留。`tests/docker_persistence.py` 使用官方镜像验证这一行为。如需更换状态目录，设置 `state_dir` 并挂载对应路径。两个 CPA 容器不能共用同一状态目录，否则第二个容器不会持久化状态，管理面板会显示相应提示。
 
 ## 管理面板
 
-登录 CPA 管理页面（`http://<cpa-host>:8317/management.html`）时勾选“记住密码”，然后在菜单中打开 **Quota Router**。也可以直接访问 `http://<cpa-host>:8317/v0/resource/plugins/kpatdev-quota-router/index.html`。
+登录 CPA 管理页面（`http://<cpa-host>:8317/management.html`）时勾选“记住密码”，然后在菜单中打开 **Quota Pilot**。也可以直接访问 `http://<cpa-host>:8317/v0/resource/plugins/quota-pilot/index.html`。
 
 管理面板沿用 CPA 的登录状态，不单独要求输入密钥。以下情况无法自动登录，面板会给出提示：
 - 登录 CPA 时未勾选“记住密码”，或已在 CPA 中退出登录。
@@ -156,13 +157,13 @@ docker compose -f deploy/docker-compose.yml up -d
 <img src="docs/screenshots/zh-CN/sessions-mobile-dark.png" width="200" alt="移动端会话页">
 </p>
 
-设置通过 CPA 自身的 `PATCH /v0/management/plugins/kpatdev-quota-router/config` 保存，因此 `config.yaml` 始终是唯一的配置来源。CPA 无需重启即可重新加载插件，会话绑定和额度数据在重新加载后保留。
+设置通过 CPA 自身的 `PATCH /v0/management/plugins/quota-pilot/config` 保存，因此 `config.yaml` 始终是唯一的配置来源。CPA 无需重启即可重新加载插件，会话绑定和额度数据在重新加载后保留。
 
 ## 配置
 
 额度轮询依次使用账号的 `proxy_url`（`http`、`https`、`socks5` 或 `socks5h`；CPA 还支持 `direct` 和 `none`）、`http.ProxyFromEnvironment` 和直连。账号代理设置无效时，轮询失败并返回 `invalid_proxy_url`。原生调度器 API 不单独提供 CPA 的全局 `proxy-url`。CPA 的 `host.http.do` 回调会跟随重定向且无法关闭，使用它会失去对 Bearer 令牌的重定向保护，因此轮询不使用该回调。轮询需要代理时，设置账号代理或进程的环境变量代理。设置了 `base_url` 的账号不参与轮询。
 
-所有配置项位于 `plugins.configs.kpatdev-quota-router` 下。其中 `enabled` 和 `priority` 由 CPA 管理。
+所有配置项位于 `plugins.configs.quota-pilot` 下。其中 `enabled` 和 `priority` 由 CPA 管理。
 
 | 配置项 | 默认值 | 允许的值 | 用途 |
 |---|---|---|---|
@@ -190,7 +191,7 @@ docker compose -f deploy/docker-compose.yml up -d
 | `request_timeout` | `10s` | 1s–30s | 单次额度请求的超时时间 |
 | `id_mapping` | `false` | 布尔值 | 启用 Claude 会话的 ID 映射，见下文 |
 | `id_mapping_per_account` | `true` | 布尔值 | 同一会话在不同账号上使用不同的 ID；仅用于 `id_mapping` |
-| `state_dir` | `plugins/kpatdev-quota-router-data` | 路径 | 持久化状态目录 |
+| `state_dir` | `plugins/quota-pilot-data` | 路径 | 持久化状态目录 |
 | `activity_retention` | `1000` | 100–20000 | “路由记录”页保留的决策数量 |
 | `history_retention` | `168h` | 1h–720h | 用于图表和消耗速度估算的用量与额度历史的保留时长 |
 
@@ -226,15 +227,15 @@ request-retry: 3
 更改设置无需重启。可以在管理面板中修改，也可以调用 CPA 的 API：
 
 ```text
-PATCH /v0/management/plugins/kpatdev-quota-router/config
+PATCH /v0/management/plugins/quota-pilot/config
 {"mode": "active", "strategy": "quota_pressure"}
 ```
 
-无效的值会按字段拒绝。`POST /v0/management/plugins/kpatdev-quota-router/settings/validate` 只校验更改，不应用更改。
+无效的值会按字段拒绝。`POST /v0/management/plugins/quota-pilot/settings/validate` 只校验更改，不应用更改。
 
 ### 管理 API
 
-所有路由位于 `/v0/management/plugins/kpatdev-quota-router/` 下，需要 CPA 的管理密钥（`Authorization: Bearer …` 或 `X-Management-Key`）：
+所有路由位于 `/v0/management/plugins/quota-pilot/` 下，需要 CPA 的管理密钥（`Authorization: Bearer …` 或 `X-Management-Key`）：
 
 `GET status` · `GET overview` · `GET accounts` · `GET sessions` · `GET activity` · `GET decision?id=` · `GET usage?range=6h|24h|7d` · `GET settings` · `POST settings/validate` · `POST refresh` · `POST simulate` · `POST sessions/clear` · `GET export`
 
@@ -243,20 +244,33 @@ PATCH /v0/management/plugins/kpatdev-quota-router/config
 ### 停用
 
 ```text
-PATCH /v0/management/plugins/kpatdev-quota-router/enabled
+PATCH /v0/management/plugins/quota-pilot/enabled
 {"enabled": false}
 ```
 
 CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁盘上，再次启用时继续使用。
 
+## 与 kpatdev-quota-router 共存
+
+本插件派生自 [kpatdev-quota-router](https://github.com/kpatdev/quota-router)。两者的插件 ID、配置、状态目录和访问路径相互独立，可以同时安装，并随时切换。
+
+1. 保留 `kpatdev-quota-router`，安装本插件。将本插件的 `priority` 设为更高的值，并使用 `mode: shadow`。此时本插件只记录决策，账号仍由 `kpatdev-quota-router` 选择。
+2. 在“路由记录”页确认决策符合预期后，将本插件设为 `mode: active`，并停用 `kpatdev-quota-router`。
+3. 如需切回，停用本插件，再启用 `kpatdev-quota-router`。无需重新安装，也无需重启 CPA。
+
+- 两个插件不共享会话绑定。切换后，进行中的会话可能更换账号。
+- 两个插件同时启用时，各自查询额度。
+- 如果启用过 `id_mapping`，切换后请新建会话。
+- 官方插件商店中的 **kpatdev Quota Router** 是上游插件，不包含本仓库的功能。
+
 ## 从 quota-reset-router 迁移
 
-本插件可以直接替换 quota-reset-router。插件 ID 改为 `kpatdev-quota-router`，在插件商店中不会与原插件 `quota-reset-router` 冲突。
+本插件可以直接替换 quota-reset-router。两者的插件 ID 不同，在插件商店中不会冲突。
 
 1. 停止 CPA。
-2. 从插件目录中移除 `quota-reset-router.so`、`.dylib` 或 `.dll`，并添加 `kpatdev-quota-router.*`。不要同时加载两个插件，否则它们会各自调度。
-3. 将配置块 `plugins.configs.quota-reset-router` 重命名为 `plugins.configs.kpatdev-quota-router`。原有配置项（`mode`、`poll_interval`、`max_age`、`request_timeout`）的含义不变，新增配置项均有默认值。
-4. 可选：将 `plugins/quota-reset-router-data` 移动到 `plugins/kpatdev-quota-router-data`，或将 `state_dir` 设置为原目录。原插件不保存会话状态，因此重新开始只会丢失额度缓存，缓存会在一分钟内刷新。
+2. 从插件目录中移除 `quota-reset-router.so`、`.dylib` 或 `.dll`，并添加 `quota-pilot.*`。
+3. 将配置块 `plugins.configs.quota-reset-router` 重命名为 `plugins.configs.quota-pilot`。原有配置项（`mode`、`poll_interval`、`max_age`、`request_timeout`）的含义不变，新增配置项均有默认值。
+4. 可选：将 `plugins/quota-reset-router-data` 移动到 `plugins/quota-pilot-data`，或将 `state_dir` 设置为原目录。原插件不保存会话状态，因此重新开始只会丢失额度缓存，缓存会在一分钟内刷新。
 5. 将调用 `/v0/management/plugins/quota-reset-router/…` 的脚本改为使用新 ID。`status` 保留原有字段。
 6. 启动 CPA。使用默认的 `reset_first` 策略时，不带会话请求头的请求与原插件的路由结果一致，但有一处例外：有其他就绪账号时，剩余额度低于 5% 的账号不再接收新会话。设置 `new_session_min_remaining: 0` 可恢复原行为。
 
@@ -303,10 +317,10 @@ CPA 重新加载后恢复使用自身配置的路由。插件状态保留在磁�
 make test         # gofmt、go vet 和启用竞态检测的 Go 测试
 make linux-test   # 在固定版本的 Linux 容器中运行相同的检查
 make web          # 将管理面板构建到 internal/mgmt/dist（需要提交；CI 检查其是否为最新）
-make build        # dist/<target>/kpatdev-quota-router.<so|dylib|dll>
+make build        # dist/<target>/quota-pilot.<so|dylib|dll>
 make native-test  # Linux：通过插件 ABI v2 加载动态库
 make host-test    # 使用本地 TLS 测试服务运行官方 CPA 和插件
-make zip          # dist/release/kpatdev-quota-router_<version>_<target>.zip
+make zip          # dist/release/quota-pilot_<version>_<target>.zip
 make load-test    # 将 ZIP 加载到官方 CPA；TARGET 必须与本机一致
 make demo         # 在 :18318 运行 CPA、插件、模拟账号和模拟流量（管理密钥：demo-management-key）
 cd web && pnpm test                          # 管理面板单元测试
@@ -329,7 +343,7 @@ python3 tests/docker_persistence.py <lib.so> # 官方 Docker 镜像的持久化�
 
 ## 发布
 
-每个版本包含 `checksums.txt`，以及每个目标平台对应的 `kpatdev-quota-router_<version>_<os>_<arch>.zip`。ZIP 中包含插件、`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。
+每个版本包含 `checksums.txt`，以及每个目标平台对应的 `quota-pilot_<version>_<os>_<arch>.zip`。ZIP 中包含插件、`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。
 
 1. 在 `internal/plugin/runtime.go` 中设置 `Version`，并合并到 `main`。
 2. 推送标签 `v<version>`。CI 构建并测试所有目标平台，生成构建来源证明，并创建草稿版本。

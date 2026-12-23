@@ -1,18 +1,19 @@
 # Compatibility matrix
 
-What has actually been run against the plugin, and how. The linux/amd64 rows were run on 2026-12-23 with version 1.1.1 plus same-account retries (ADR 0006), ABI v2 (ADR 0007), and ID mapping (ADR 0008). "Pass" means the named test passed end to end. Everything else is marked as not run, with a reason.
+What has actually been run against the plugin, and how. The linux/amd64 rows were run on 2026-12-23 with version 2.0.0. "Pass" means the named test passed end to end. Everything else is marked as not run, with a reason.
 
 All integration tests use synthetic credentials and local TLS fixtures that stand in for `api.anthropic.com` and `chatgpt.com`. Networking is disabled where the platform allows. No test contacts a real provider or spends real quota.
 
 ## CLIProxyAPI host
 
-The plugin needs CPA v8.1.30 or later, the first release with plugin ABI v2 and schema 16. Only v8.1.36 has been tested. Versions up to 1.1.1 use ABI 1 and also run on v7.3.15 and older v8 releases.
+The plugin needs CPA v8.1.30 or later, the first release with plugin ABI v2 and schema 16. Only v8.1.36 has been tested. `kpatdev-quota-router` up to 1.1.1 uses ABI 1 and also runs on v7.3.15 and older v8 releases.
 
 | CPA release | Platform | Test | Result |
 |---|---|---|---|
 | v8.1.36 (official release binary) | linux/amd64 | host scenario of `make host-test`, same isolation and memory limit, library built on the host | Pass |
 | v8.1.36 (official release binary) | linux/amd64 | `make load-test` | Pass |
 | v8.1.36 (official Docker image `eceasy/cli-proxy-api:v8.1.36`) | linux/amd64 | `tests/docker_persistence.py` | Pass |
+| v8.1.36 | linux/amd64 | loaded together with the released `kpatdev-quota-router` 1.1.1: shadow above active, both directions of the switch without a CPA restart, bindings kept per plugin (run by hand) | Pass |
 | v8.1.36 | darwin/amd64, windows/amd64 | `make load-test` | Runs in CI; not yet run for this branch |
 | v8.1.36 | darwin/arm64, darwin/amd64 | `make host-test` on macOS | Runs in CI; not yet run for this branch |
 | CPA Home dispatch (`home.enabled`) | — | — | Not supported: the host bypasses plugin schedulers |

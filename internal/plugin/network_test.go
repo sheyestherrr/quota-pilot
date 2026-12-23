@@ -121,7 +121,7 @@ func TestNetworkRetryThroughRPC(t *testing.T) {
 		t.Fatalf("%s then %+v after %s", first, r, slept)
 	}
 
-	_, body := g.mgmt(http.MethodGet, "/v0/management/plugins/kpatdev-quota-router/activity", nil, "")
+	_, body := g.mgmt(http.MethodGet, "/v0/management/plugins/quota-pilot/activity", nil, "")
 	if !strings.Contains(body, `"retry":2`) || !strings.Contains(body, `"network":true`) || strings.Contains(body, "handshake") {
 		t.Fatalf("activity: %s", body)
 	}

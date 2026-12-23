@@ -57,7 +57,7 @@ jobs:
           persist-credentials: false
       - run: make linux-test build zip native-test host-test load-test
       # Official CLIProxyAPI image: bindings must survive docker restart and container recreation.
-      - run: python3 tests/docker_persistence.py dist/$TARGET/kpatdev-quota-router.so
+      - run: python3 tests/docker_persistence.py dist/$TARGET/quota-pilot.so
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: plugin-${{ matrix.target }}
@@ -159,7 +159,7 @@ jobs:
         with:
           name: cpa-windows_amd64
           path: dist/cpa
-      - run: python tests/load_smoke.py dist/cpa/CLIProxyAPI_*_windows_amd64.zip dist/cpa/checksums-*.txt dist/release/kpatdev-quota-router_*_windows_amd64.zip
+      - run: python tests/load_smoke.py dist/cpa/CLIProxyAPI_*_windows_amd64.zip dist/cpa/checksums-*.txt dist/release/quota-pilot_*_windows_amd64.zip
 
   # Publishing stays manual: this job only creates a draft release.
   release:

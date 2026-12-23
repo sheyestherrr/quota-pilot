@@ -1,6 +1,6 @@
 # Architecture
 
-quota-router is a native CLIProxyAPI (CPA) plugin. It schedules Claude and Codex
+quota-pilot is a native CLIProxyAPI (CPA) plugin. It schedules Claude and Codex
 subscription accounts by quota, keeps agent threads on one upstream account, and
 serves an operator dashboard. It runs entirely through the public plugin SDK; CPA
 core is not modified.
@@ -220,7 +220,7 @@ in-memory cache in well under a millisecond.
 
 ## Persistence
 
-State lives in `state_dir` (default `plugins/kpatdev-quota-router-data`, which the
+State lives in `state_dir` (default `plugins/quota-pilot-data`, which the
 stock compose file already mounts as a volume):
 
 - `state.json`: bindings, account health, quota snapshots, quota history, settings
@@ -242,14 +242,14 @@ complexity for no integrity gain over atomic rename (ADR 0003).
 ## Dashboard
 
 - Static React + TypeScript bundle embedded in the plugin binary and served as
-  plugin resources under `/v0/resource/plugins/kpatdev-quota-router/`. Resources
+  plugin resources under `/v0/resource/plugins/quota-pilot/`. Resources
   are unauthenticated, so they contain no data.
 - All data comes from management routes under
-  `/v0/management/plugins/kpatdev-quota-router/`, which CPA authenticates with the
+  `/v0/management/plugins/quota-pilot/`, which CPA authenticates with the
   management key. The dashboard reads the key CPA's management page remembers in
   `localStorage` (same origin; `web/src/cpaSession.ts`) and does not store it itself.
 - Settings are written through CPA's own `PATCH
-  /v0/management/plugins/kpatdev-quota-router/config`, so `config.yaml` stays the
+  /v0/management/plugins/quota-pilot/config`, so `config.yaml` stays the
   single source of truth and CPA hot-reloads the plugin. The plugin validates
   first via its own endpoint.
 

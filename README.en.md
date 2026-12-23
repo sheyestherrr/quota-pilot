@@ -1,4 +1,4 @@
-# kpatdev-quota-router
+# quota-pilot
 
 [简体中文](README.md) | English
 
@@ -10,7 +10,7 @@ A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) scheduler pl
 - **ID mapping (optional):** clients and Claude see different tool, message, and container IDs with the same prefix and length, restored automatically in the next turn. Off by default.
 - **No core fork:** a native CPA plugin (ABI v2, schema 16), loaded by stock CPA v8.1.30 and later.
 
-- **Author:** kpatdev (fork of Shreyash/[webdevcaptain](https://github.com/webdevcaptain)'s quota-reset-router)
+- **Author:** sheyestherrr (fork of [kpatdev/quota-router](https://github.com/kpatdev/quota-router), itself a fork of Shreyash/[webdevcaptain](https://github.com/webdevcaptain)'s quota-reset-router)
 - **License:** [MIT](LICENSE)
 
 > Not affiliated with or endorsed by Anthropic, OpenAI, or CLIProxyAPI. Check each provider's terms before routing subscription credentials through a proxy.
@@ -24,6 +24,7 @@ A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) scheduler pl
 - [Docker](#docker)
 - [Dashboard](#dashboard)
 - [Configuration](#configuration)
+- [Running next to kpatdev-quota-router](#running-next-to-kpatdev-quota-router)
 - [Migrating from quota-reset-router](#migrating-from-quota-reset-router)
 - [Security and privacy](#security-and-privacy)
 - [Compatibility](#compatibility)
@@ -62,8 +63,8 @@ It never sends inference requests to measure quota and never refreshes or writes
 
 ## Install
 
-1. Download `kpatdev-quota-router_<version>_<os>_<arch>.zip` for your platform from the [latest release](https://github.com/sheyestherrr/quota-router/releases/latest) and check it against `checksums.txt`. Optionally verify build provenance: `gh attestation verify <zip> --repo sheyestherrr/quota-router`.
-2. Extract `kpatdev-quota-router.so` (Linux), `.dylib` (macOS), or `.dll` (Windows) into CPA's plugin directory (`plugins.dir`) as a regular file. Symlinks are not loaded.
+1. Download `quota-pilot_<version>_<os>_<arch>.zip` for your platform from the [latest release](https://github.com/sheyestherrr/quota-pilot/releases/latest) and check it against `checksums.txt`. Optionally verify build provenance: `gh attestation verify <zip> --repo sheyestherrr/quota-pilot`.
+2. Extract `quota-pilot.so` (Linux), `.dylib` (macOS), or `.dll` (Windows) into CPA's plugin directory (`plugins.dir`) as a regular file. Symlinks are not loaded.
 3. Merge into `config.yaml`:
 
    ```yaml
@@ -71,7 +72,7 @@ It never sends inference requests to measure quota and never refreshes or writes
      enabled: true
      dir: plugins
      configs:
-       kpatdev-quota-router:
+       quota-pilot:
          enabled: true
          priority: 10
          mode: shadow      # record decisions only; switch to active after review
@@ -79,7 +80,7 @@ It never sends inference requests to measure quota and never refreshes or writes
 
 4. Restart CPA and open the [dashboard](#dashboard). In `shadow` mode the Activity page shows what the plugin *would* have chosen. When it looks right, set `mode: active` (in the dashboard's Settings or `config.yaml`).
 
-`priority` orders plugins, not accounts. CPA consults only the highest-priority scheduler plugin.
+`priority` orders plugins, not accounts. CPA asks scheduler plugins from the highest priority to the lowest and uses the first one that returns a result.
 
 ## Docker
 
@@ -89,7 +90,7 @@ Once this repository has a published release containing the platform ZIPs and
 `checksums.txt`, add this custom store URL in CLIProxyAPI's plugin store:
 
 ```text
-https://raw.githubusercontent.com/sheyestherrr/quota-router/main/registry.json
+https://raw.githubusercontent.com/sheyestherrr/quota-pilot/main/registry.json
 ```
 
 Alternatively, merge these settings into your existing Docker deployment's
@@ -100,9 +101,9 @@ plugins:
   enabled: true
   dir: /CLIProxyAPI/plugins
   store-sources:
-    - https://raw.githubusercontent.com/sheyestherrr/quota-router/main/registry.json
+    - https://raw.githubusercontent.com/sheyestherrr/quota-pilot/main/registry.json
   configs:
-    kpatdev-quota-router:
+    quota-pilot:
       enabled: true
       priority: 10
       mode: shadow
@@ -110,7 +111,7 @@ plugins:
 
 Keep `/CLIProxyAPI/plugins` mounted to a persistent host directory or Docker
 volume. Restart CPA after changing its deployment configuration, then install
-**Quota Router** from the store. Open the dashboard below, review Activity while
+**Quota Pilot** from the store. Open the dashboard below, review Activity while
 using your CLI normally, and switch Settings to `active` when ready.
 
 The registry must be pushed to `main` before that URL works. A registry alone
@@ -123,16 +124,16 @@ from this repository's latest published GitHub release.
 
 ```sh
 mkdir -p plugins auths
-cp kpatdev-quota-router.so plugins/          # linux_amd64 or linux_arm64 build
+cp quota-pilot.so plugins/          # linux_amd64 or linux_arm64 build
 cp deploy/config.example.yaml config.yaml    # set api-keys and the management secret
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-Plugin state (session bindings, quota cache, usage history, ID mapping key) is written to `plugins/kpatdev-quota-router-data/`, inside the `plugins` volume the compose file already mounts. Bindings survive `docker restart`, `docker compose down`/`up`, and image upgrades. `tests/docker_persistence.py` checks this against the official image. To keep state elsewhere, set `state_dir` and mount that path. Two CPA containers must not share one state directory: the second runs without persistence and the dashboard says so.
+Plugin state (session bindings, quota cache, usage history, ID mapping key) is written to `plugins/quota-pilot-data/`, inside the `plugins` volume the compose file already mounts. Bindings survive `docker restart`, `docker compose down`/`up`, and image upgrades. `tests/docker_persistence.py` checks this against the official image. To keep state elsewhere, set `state_dir` and mount that path. Two CPA containers must not share one state directory: the second runs without persistence and the dashboard says so.
 
 ## Dashboard
 
-Sign in to CPA's management page (`http://<cpa-host>:8317/management.html`) with "Remember password" selected, then open **Quota Router** from its menu. You can also open `http://<cpa-host>:8317/v0/resource/plugins/kpatdev-quota-router/index.html` directly.
+Sign in to CPA's management page (`http://<cpa-host>:8317/management.html`) with "Remember password" selected, then open **Quota Pilot** from its menu. You can also open `http://<cpa-host>:8317/v0/resource/plugins/quota-pilot/index.html` directly.
 
 The dashboard uses CPA's sign-in and never asks for the key. It shows a notice instead when:
 - you signed in to CPA without "Remember password", or signed out of it;
@@ -163,13 +164,13 @@ Light and dark themes, desktop and mobile:
 <img src="docs/screenshots/sessions-mobile-dark.png" width="200" alt="Sessions on mobile">
 </p>
 
-Settings are saved through CPA's own `PATCH /v0/management/plugins/kpatdev-quota-router/config`, so `config.yaml` remains the single source of truth and CPA reloads the plugin without a restart. Session bindings and quota data are kept across the reload.
+Settings are saved through CPA's own `PATCH /v0/management/plugins/quota-pilot/config`, so `config.yaml` remains the single source of truth and CPA reloads the plugin without a restart. Session bindings and quota data are kept across the reload.
 
 ## Configuration
 
 Quota polls use the account `proxy_url` first (`http`, `https`, `socks5`, or `socks5h`; CPA also supports `direct` and `none`), then `http.ProxyFromEnvironment`, then direct. Invalid account proxy settings fail with `invalid_proxy_url`. CPA's global `proxy-url` is not available separately through the native scheduler API. Its `host.http.do` callback follows redirects without a disable option, so the poller cannot use it while preserving bearer-token redirect protection. Set account proxies or process environment proxies for polling. Accounts with `base_url` remain unpolled.
 
-All keys go under `plugins.configs.kpatdev-quota-router`. `enabled` and `priority` belong to CPA.
+All keys go under `plugins.configs.quota-pilot`. `enabled` and `priority` belong to CPA.
 
 | Key | Default | Allowed | Purpose |
 |---|---|---|---|
@@ -197,7 +198,7 @@ All keys go under `plugins.configs.kpatdev-quota-router`. `enabled` and `priorit
 | `request_timeout` | `10s` | 1s–30s | timeout per quota request |
 | `id_mapping` | `false` | bool | map the IDs of Claude conversations; see below |
 | `id_mapping_per_account` | `true` | bool | each account sees its own IDs for the same conversation; only with `id_mapping` |
-| `state_dir` | `plugins/kpatdev-quota-router-data` | path | persistent state directory |
+| `state_dir` | `plugins/quota-pilot-data` | path | persistent state directory |
 | `activity_retention` | `1000` | 100–20000 | routing decisions kept for the Activity page |
 | `history_retention` | `168h` | 1h–720h | usage and quota history kept for charts and burn rates |
 
@@ -233,15 +234,15 @@ request-retry: 3
 Change settings without a restart from the dashboard, or with CPA's API:
 
 ```text
-PATCH /v0/management/plugins/kpatdev-quota-router/config
+PATCH /v0/management/plugins/quota-pilot/config
 {"mode": "active", "strategy": "quota_pressure"}
 ```
 
-Invalid values are rejected field by field. `POST /v0/management/plugins/kpatdev-quota-router/settings/validate` checks a change without applying it.
+Invalid values are rejected field by field. `POST /v0/management/plugins/quota-pilot/settings/validate` checks a change without applying it.
 
 ### Management API
 
-All routes are under `/v0/management/plugins/kpatdev-quota-router/` and require CPA's management key (`Authorization: Bearer …` or `X-Management-Key`):
+All routes are under `/v0/management/plugins/quota-pilot/` and require CPA's management key (`Authorization: Bearer …` or `X-Management-Key`):
 
 `GET status` · `GET overview` · `GET accounts` · `GET sessions` · `GET activity` · `GET decision?id=` · `GET usage?range=6h|24h|7d` · `GET settings` · `POST settings/validate` · `POST refresh` · `POST simulate` · `POST sessions/clear` · `GET export`
 
@@ -250,20 +251,33 @@ All routes are under `/v0/management/plugins/kpatdev-quota-router/` and require 
 ### Disable
 
 ```text
-PATCH /v0/management/plugins/kpatdev-quota-router/enabled
+PATCH /v0/management/plugins/quota-pilot/enabled
 {"enabled": false}
 ```
 
 CPA's configured routing resumes after it reloads; state is kept on disk for when the plugin is enabled again.
 
+## Running next to kpatdev-quota-router
+
+This plugin is a fork of [kpatdev-quota-router](https://github.com/kpatdev/quota-router). The two have separate plugin IDs, settings, state directories, and paths, so you can install both and switch at any time.
+
+1. Keep `kpatdev-quota-router` and install this plugin. Give this plugin the higher `priority` and use `mode: shadow`. It then only records decisions; `kpatdev-quota-router` still chooses the account.
+2. When the decisions on the Activity page look right, set this plugin to `mode: active` and disable `kpatdev-quota-router`.
+3. To switch back, disable this plugin and enable `kpatdev-quota-router`. No reinstall or CPA restart is needed.
+
+- The plugins do not share session bindings. Running conversations can change accounts after a switch.
+- While both are enabled, each polls quota on its own.
+- If `id_mapping` was on, start new conversations after a switch.
+- **kpatdev Quota Router** in the official plugin store is the upstream plugin, without this repository's features.
+
 ## Migrating from quota-reset-router
 
-This fork is a drop-in replacement with a new plugin ID, `kpatdev-quota-router`, so it cannot collide with upstream `quota-reset-router` in the plugin store.
+This plugin is a drop-in replacement for quota-reset-router. The plugin IDs differ, so they do not collide in the plugin store.
 
 1. Stop CPA.
-2. Remove `quota-reset-router.so` / `.dylib` / `.dll` from the plugin directory and add `kpatdev-quota-router.*`. Do not load both: each would schedule on its own.
-3. Rename the config block from `plugins.configs.quota-reset-router` to `plugins.configs.kpatdev-quota-router`. All existing keys (`mode`, `poll_interval`, `max_age`, `request_timeout`) keep their meaning; every new key has a default.
-4. Optional: move `plugins/quota-reset-router-data` to `plugins/kpatdev-quota-router-data`, or set `state_dir` to the old directory. The original plugin kept no session state, so starting fresh loses nothing but cached quota, which refreshes within a minute.
+2. Remove `quota-reset-router.so` / `.dylib` / `.dll` from the plugin directory and add `quota-pilot.*`.
+3. Rename the config block from `plugins.configs.quota-reset-router` to `plugins.configs.quota-pilot`. All existing keys (`mode`, `poll_interval`, `max_age`, `request_timeout`) keep their meaning; every new key has a default.
+4. Optional: move `plugins/quota-reset-router-data` to `plugins/quota-pilot-data`, or set `state_dir` to the old directory. The original plugin kept no session state, so starting fresh loses nothing but cached quota, which refreshes within a minute.
 5. Update any scripts that call `/v0/management/plugins/quota-reset-router/…` to the new ID. `status` keeps its original fields.
 6. Start CPA. With the default `reset_first` policy, a request without session headers is routed exactly as before, with one exception: an account with less than 5 % left no longer takes new sessions while another account is ready (`new_session_min_remaining: 0` restores the old behaviour).
 
@@ -310,10 +324,10 @@ The short list:
 make test         # gofmt, go vet, Go tests with the race detector
 make linux-test   # same, in the pinned Linux container
 make web          # build the dashboard into internal/mgmt/dist (committed; CI checks it is current)
-make build        # dist/<target>/kpatdev-quota-router.<so|dylib|dll>
+make build        # dist/<target>/quota-pilot.<so|dylib|dll>
 make native-test  # Linux: load the library through plugin ABI v2
 make host-test    # run the official CPA release with the plugin against local TLS fixtures
-make zip          # dist/release/kpatdev-quota-router_<version>_<target>.zip
+make zip          # dist/release/quota-pilot_<version>_<target>.zip
 make load-test    # load the zip into the official CPA; TARGET must match this machine
 make demo         # CPA + plugin + synthetic accounts and traffic on :18318 (management key: demo-management-key)
 cd web && pnpm test                          # dashboard unit tests
@@ -336,7 +350,7 @@ The `darwin_amd64` library is built with Go 1.26.10 plus [`scripts/go-tls-slot.p
 
 ## Release
 
-Each release contains `checksums.txt` and one `kpatdev-quota-router_<version>_<os>_<arch>.zip` per target, holding the plugin, `LICENSE`, and `THIRD_PARTY_NOTICES.md`.
+Each release contains `checksums.txt` and one `quota-pilot_<version>_<os>_<arch>.zip` per target, holding the plugin, `LICENSE`, and `THIRD_PARTY_NOTICES.md`.
 
 1. Set `Version` in `internal/plugin/runtime.go` and merge to `main`.
 2. Push the tag `v<version>`. CI builds and tests every target, attests build provenance, and creates a draft release.

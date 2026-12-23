@@ -1,13 +1,19 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 (2026-12-23)
+
+The first release of this fork under its own plugin ID. It can be installed next to `kpatdev-quota-router`; see [the README](https://github.com/sheyestherrr/quota-pilot/blob/main/README.en.md#running-next-to-kpatdev-quota-router).
 
 ### Breaking
 
+- **Plugin ID is now `quota-pilot`** (was `kpatdev-quota-router`). This renames the config key, library file, release zip, management and resource paths, and default state directory.
 - **Requires CPA v8.1.30 or later.** The plugin now uses plugin ABI v2 and schema 16 and no longer loads in CPA v7 or v8.1.29 and older. Update CPA before the plugin. The 16 MB limit per plugin call is gone.
+- **The dashboard no longer has a sign-in page.** It uses the key that CPA's management page saves with "Remember password" on.
 
 ### Added
 
+- **Network errors are retried on the same account** before a request moves to another one (`network_retries`, default 2). This needs CPA's `request-retry` to be at least as high.
+- The dashboard is available in Simplified Chinese (default) and English. The setting descriptions in CPA are in Chinese, and the main README is in Chinese.
 - **ID mapping for Claude conversations** (`id_mapping`, off by default). The client and the upstream see different tool, message, and container IDs with the same prefix and length. The upstream gets its own IDs back in the next turn. No database is needed; the key is `idmap.key` in the state directory.
 - `id_mapping_per_account` (default on): each account sees its own IDs for the same conversation.
 - The dashboard shows an error while the ID mapping key cannot be used. Claude requests are refused until then.

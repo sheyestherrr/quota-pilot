@@ -1,6 +1,6 @@
 # Limitations
 
-Known limits of kpatdev-quota-router 1.1.1, grouped by cause. Each item says what happens and what to do about it.
+Known limits of quota-pilot 2.0.0, grouped by cause. Each item says what happens and what to do about it.
 
 ## Imposed by CPA's plugin interface
 
@@ -62,7 +62,7 @@ These apply only when `id_mapping` is on. It is off by default.
 
 - **One CPA instance per state directory.** The state file is protected by an advisory lock. A second instance pointed at the same directory runs without persistence and the dashboard shows a warning. Bindings are not shared across instances, so a load balancer in front of several proxies must itself be sticky by session.
 - **Persistence is debounced** (at most once per second, plus on shutdown). A hard kill (`SIGKILL`, power loss) can lose up to about a second of new bindings. The state file is never left half-written: writes go to a temp file and are atomically renamed.
-- **Docker:** state is persisted only if `state_dir` is inside a mounted volume. The default (`plugins/kpatdev-quota-router-data`) is inside the `plugins` mount of the provided compose file.
+- **Docker:** state is persisted only if `state_dir` is inside a mounted volume. The default (`plugins/quota-pilot-data`) is inside the `plugins` mount of the provided compose file.
 - **Clock:** reset countdowns and TTLs use the host clock. A badly skewed clock shows wrong countdowns. Ranking is affected only when the skew is comparable to the time left until reset.
 
 ## Dashboard

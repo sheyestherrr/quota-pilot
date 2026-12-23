@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // The bundle is embedded in the Go plugin (internal/mgmt/dist) and served from
-// /v0/resource/plugins/kpatdev-quota-router/, so asset URLs must be relative.
+// /v0/resource/plugins/quota-pilot/, so asset URLs must be relative.
 export default defineConfig({
   base: "./",
   plugins: [react()],

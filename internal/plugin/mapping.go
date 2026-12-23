@@ -140,7 +140,7 @@ func (p *Runtime) mapRequest(in Request) pluginapi.RequestInterceptResponse {
 func refuse() pluginapi.RequestInterceptResponse {
 	body, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]string{
 		"type":    "api_error",
-		"message": "quota-router could not map the IDs of this request. See the quota-router dashboard, or set id_mapping to false.",
+		"message": "quota-pilot could not map the IDs of this request. See the quota-pilot dashboard, or set id_mapping to false.",
 	}})
 	return pluginapi.RequestInterceptResponse{
 		Terminate: true, StatusCode: http.StatusInternalServerError,
