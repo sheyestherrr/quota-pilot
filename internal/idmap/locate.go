@@ -3,27 +3,21 @@ package idmap
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
 // Request returns the edits that map the IDs of an Anthropic Messages request
-// for the upstream. Text, tool input, and all other bytes stay as they are.
+// for the upstream. Tool input, tool output, and all other bytes stay as they
+// are; in text, only the tool IDs of notifications change.
 func (m *Mapper) Request(body []byte, account string) []pluginapi.RequestBodyEdit {
 	c := collector{scanner: scanner{b: body}, replace: func(k Kind, id string) string { return m.ToUpstream(k, account, id) }}
 	c.object(func(key string) {
 		switch key {
 		case "messages":
-			c.array(func() {
-				c.object(func(key string) {
-					if key == "content" {
-						c.blocks()
-					} else {
-						c.skip()
-					}
-				})
-			})
+			c.array(c.turn)
 		case "thread", "diagnostics":
 			c.field("previous_message_id", Message)
 		case "container":
@@ -91,6 +85,7 @@ type collector struct {
 	scanner
 	replace func(Kind, string) string
 	edits   []pluginapi.RequestBodyEdit
+	notes   []pluginapi.RequestBodyEdit // in the text of the current request message
 }
 
 func (c *collector) result() []pluginapi.RequestBodyEdit {
@@ -135,6 +130,61 @@ func (c *collector) container() {
 	}
 }
 
+// turn maps one message of a request. Text the model wrote is left alone: it
+// has the upstream's IDs, if any.
+func (c *collector) turn() {
+	var role string
+	at := len(c.edits)
+	c.notes = c.notes[:0]
+	c.object(func(key string) {
+		switch key {
+		case "role":
+			role = c.text().value
+		case "content":
+			if c.peek() == '"' {
+				c.notifications()
+			} else {
+				c.blocks()
+			}
+		default:
+			c.skip()
+		}
+	})
+	if len(c.notes) > 0 && (role == "user" || role == "system") {
+		c.edits = append(c.edits, c.notes...)
+		slices.SortFunc(c.edits[at:], func(a, b pluginapi.RequestBodyEdit) int { return a.Start - b.Start })
+	}
+}
+
+// notifications finds the tool IDs that Claude Code writes into message text when
+// a background task ends: <tool-use-id>toolu_…</tool-use-id>. They name a call of
+// the same conversation, so the upstream must see its own ID there as well.
+func (c *collector) notifications() {
+	const open, end = "<tool-use-id>", "</tool-use-id>"
+	start := c.i + 1
+	c.skipString()
+	if c.bad {
+		return
+	}
+	for at := start; ; {
+		n := bytes.Index(c.b[at:c.i-1], []byte(open))
+		if n < 0 {
+			return
+		}
+		at += n + len(open)
+		n = bytes.IndexByte(c.b[at:c.i-1], '<')
+		if n < 0 {
+			return
+		}
+		if id := string(c.b[at : at+n]); id != "" && bytes.HasPrefix(c.b[at+n:c.i-1], []byte(end)) {
+			if to := c.replace(Tool, id); to != id {
+				c.notes = append(c.notes, pluginapi.RequestBodyEdit{Start: at, End: at + n, Replacement: to})
+			}
+		}
+		at += n
+	}
+}
+
 func (c *collector) blocks() { c.array(c.block) }
 
 // block maps the IDs of one content block. Only tool calls have an id of their
@@ -142,13 +192,19 @@ func (c *collector) blocks() { c.array(c.block) }
 func (c *collector) block() {
 	var kind string
 	var id text
-	at := len(c.edits)
+	at, notes := len(c.edits), len(c.notes)
 	c.object(func(key string) {
 		switch key {
 		case "type":
 			kind = c.text().value
 		case "id":
 			id = c.text()
+		case "text":
+			if c.peek() == '"' {
+				c.notifications()
+			} else {
+				c.skip()
+			}
 		case "tool_use_id":
 			c.add(Tool, c.text())
 		case "caller":
@@ -160,6 +216,9 @@ func (c *collector) block() {
 	if strings.HasSuffix(kind, "tool_use") {
 		c.add(Tool, id)
 		c.order(at)
+	}
+	if kind != "text" {
+		c.notes = c.notes[:notes]
 	}
 }
 

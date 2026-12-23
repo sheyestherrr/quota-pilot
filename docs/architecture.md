@@ -189,7 +189,7 @@ client ← CPA ←───────────────── plugin: de
 
 | Hook | What is mapped |
 |---|---|
-| `request.intercept_after` | in `messages[].content[]`: `id` of blocks whose type ends in `tool_use`, `tool_use_id`, `caller.tool_id`; `thread.previous_message_id`; `diagnostics.previous_message_id`; `container` |
+| `request.intercept_after` | in `messages[].content[]`: `id` of blocks whose type ends in `tool_use`, `tool_use_id`, `caller.tool_id`; `thread.previous_message_id`; `diagnostics.previous_message_id`; `container`; `<tool-use-id>…</tool-use-id>` in the text of user and system messages |
 | `response.intercept_after` | the message `id`, `container.id`, and the same fields in `content[]` |
 | `response.intercept_stream_chunk` | the same fields in `message_start`, `content_block_start`, and `message_delta` events |
 
@@ -200,8 +200,9 @@ client ← CPA ←───────────────── plugin: de
   twice. The account's auth ID is part of the encryption (`id_mapping_per_account`), so
   accounts see different IDs for the same conversation.
 - **Only the bytes of the IDs change.** The scanner walks the JSON structure and returns
-  byte-range edits (`BodyEdits`); it does not enter text, tool input, or tool
-  definitions. A body it cannot parse is passed on, and CPA reports the error.
+  byte-range edits (`BodyEdits`); it does not enter tool input, tool output, or tool
+  definitions. In text it maps only the tool ID of Claude Code's task notifications,
+  which names a call of the same conversation. Text the model wrote is never changed. A body it cannot parse is passed on, and CPA reports the error.
 - **A response uses the key and account of its request**, recorded by CPA's request ID
   until `request.complete`, or for an hour without activity. Changing the settings does
   not affect how a running request is restored, except that CPA stops calling the hooks

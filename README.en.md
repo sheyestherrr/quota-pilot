@@ -314,7 +314,7 @@ The short list:
 - CPA Home dispatch bypasses plugin schedulers.
 - Bindings are per CPA instance.
 - The quota endpoints are not public APIs.
-- ID mapping has not been verified with real accounts. It does not cover IDs in message text, error messages, or response headers.
+- ID mapping has not been verified with real accounts. In message text it covers only the tool ID of Claude Code's task notifications, and it does not cover IDs in error messages or response headers.
 
 [docs/limitations.md](docs/limitations.md) has the full report.
 

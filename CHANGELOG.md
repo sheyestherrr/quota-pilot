@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1 (2026-12-23)
+
+### Fixed
+
+- ID mapping (`id_mapping`) now also covers the tool ID in Claude Code's task notifications (`<tool-use-id>` in user and system messages). Before, the upstream saw an ID there that matched no tool call in the conversation.
+
 ## 2.0.0 (2026-12-23)
 
 The first release of this fork under its own plugin ID. It can be installed next to `kpatdev-quota-router`; see [the README](https://github.com/sheyestherrr/quota-pilot/blob/main/README.en.md#running-next-to-kpatdev-quota-router).

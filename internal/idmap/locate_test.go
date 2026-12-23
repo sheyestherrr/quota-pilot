@@ -64,6 +64,34 @@ const requestTemplate = `{ "model":"claude-opus-5-6","id":"` + tool1 + `", "meta
   {"role":"system","content":null}, 7, {"role":"user"}
  ],"stream":true,"max_tokens":1.5e3 }`
 
+// Claude Code names the tool call in the text of its task notifications.
+func TestRequestMapsNotificationsInText(t *testing.T) {
+	m := testMapper(t)
+	note := func(id string) string { return `<task-notification>\n<tool-use-id>` + id + `</tool-use-id>\n` }
+	template := `{"messages":[
+  {"role":"assistant","content":[{"type":"tool_use","id":"<T1>","name":"Bash","input":{"text":"` + note(tool1) + `"}},
+    {"type":"text","text":"` + note(tool1) + `"}]},
+  {"role":"user","content":[{"type":"tool_result","tool_use_id":"<T1>","content":"` + note(tool1) + `"},
+    {"type":"tool_result","tool_use_id":"<T1>","content":[{"type":"text","text":"` + note(tool1) + `"}]},
+    {"text":"\"é ` + note("<T1>") + ` and ` + note("<T2>") + `","type":"text"},
+    {"type":"other","text":"` + note(tool1) + `"},{"type":"text","text":null}]},
+  {"content":"` + note("<T2>") + `","role":"system"},
+  {"content":"` + note(tool2) + `","role":"assistant"},
+  {"role":"user","content":"` + tool1 + ` <tool-use-id>` + tool1 + ` </tool-use-id> <tool-use-id></tool-use-id> <tool-use-id>` + tool1 + `</other> <tool-use-id>` + tool1 + `"},
+  {"role":"user","content":[{"type":"tool_result","tool_use_id":"<T2>","content":"x"}]}
+ ],"system":[{"type":"text","text":"` + note(tool1) + `"}]}`
+	body := []byte(plain(template))
+	if !json.Valid(body) {
+		t.Fatal("the test request is not valid JSON")
+	}
+	if got, want := apply(body, m.Request(body, "A")), expect(m, template, m.ToUpstream); got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if out := m.Response([]byte(`{"type":"message","content":[{"type":"text","text":"`+note(tool1)+`"}]}`), "A"); out != nil {
+		t.Errorf("text of a response changed: %s", out)
+	}
+}
+
 func TestRequestChangesOnlyIDs(t *testing.T) {
 	m := testMapper(t)
 	body := []byte(plain(requestTemplate))

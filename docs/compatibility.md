@@ -1,6 +1,6 @@
 # Compatibility matrix
 
-What has actually been run against the plugin, and how. The linux/amd64 rows were run on 2026-12-23 with version 2.0.0. "Pass" means the named test passed end to end. Everything else is marked as not run, with a reason.
+What has actually been run against the plugin, and how. The linux/amd64 rows were run on 2026-12-23 with version 2.0.1. "Pass" means the named test passed end to end. Everything else is marked as not run, with a reason.
 
 All integration tests use synthetic credentials and local TLS fixtures that stand in for `api.anthropic.com` and `chatgpt.com`. Networking is disabled where the platform allows. No test contacts a real provider or spends real quota.
 
