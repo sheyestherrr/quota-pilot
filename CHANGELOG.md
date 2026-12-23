@@ -5,6 +5,7 @@
 ### Fixed
 
 - ID mapping (`id_mapping`) now also covers the tool ID in Claude Code's task notifications (`<tool-use-id>` in user and system messages). Before, the upstream saw an ID there that matched no tool call in the conversation.
+- Creating the ID mapping key is atomic. Two CPA processes that first used the same state directory at the same moment could read a half-written key and refuse a request.
 
 ## 2.0.0 (2026-12-23)
 

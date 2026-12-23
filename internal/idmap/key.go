@@ -41,18 +41,41 @@ func create(dir, path string) ([]byte, error) {
 	key := make([]byte, keySize)
 	rand.Read(key)
 	raw := []byte(hex.EncodeToString(key) + "\n")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	// Fill a temporary file first: another process must never read half a key.
+	f, err := os.CreateTemp(dir, KeyFile+".*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(f.Name())
+	if err := fill(f, raw); err != nil {
+		return nil, err
+	}
+	err = os.Link(f.Name(), path) // unlike a rename, never replaces a file
+	if err != nil && !errors.Is(err, os.ErrExist) {
+		err = createDirectly(path, raw) // the file system has no hard links
+	}
 	if errors.Is(err, os.ErrExist) { // another process was faster
 		return os.ReadFile(path)
 	}
 	if err != nil {
 		return nil, err
 	}
-	_, err = f.Write(raw)
-	err = errors.Join(err, f.Sync(), f.Close())
-	if err != nil {
-		os.Remove(path)
-		return nil, err
-	}
 	return raw, nil
+}
+
+func createDirectly(path string, raw []byte) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := fill(f, raw); err != nil {
+		os.Remove(path)
+		return err
+	}
+	return nil
+}
+
+func fill(f *os.File, raw []byte) error {
+	_, err := f.Write(raw)
+	return errors.Join(err, f.Sync(), f.Close())
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/aes"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math/big"
 	"math/rand/v2"
@@ -205,10 +206,6 @@ func TestKeyFile(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			m, err := Open(dir)
-			// A reader may see the file before the first process has filled it.
-			for try := 0; err != nil && try < 50; try++ {
-				m, err = Open(dir)
-			}
 			if err != nil {
 				t.Error(err)
 				return
@@ -226,6 +223,16 @@ func TestKeyFile(t *testing.T) {
 	info, err := os.Stat(path)
 	if err != nil || info.Mode().Perm() != 0o600 && os.PathSeparator == '/' {
 		t.Fatalf("key file: %v, %v", info, err)
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 1 {
+		t.Fatalf("temporary files were left behind: %v", files)
+	}
+	direct := filepath.Join(dir, "direct") // for file systems without hard links
+	if err := createDirectly(direct, []byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := createDirectly(direct, []byte("b")); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("an existing file was replaced: %v", err)
 	}
 	if err := os.WriteFile(path, []byte("not a key"), 0o600); err != nil {
 		t.Fatal(err)
