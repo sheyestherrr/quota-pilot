@@ -168,27 +168,53 @@ func (s *Snapshot) NoteUse(model string, now time.Time) {
 		if !Relevant(*w, model) || !w.ObservedAt.Before(now) {
 			continue
 		}
-		ended := w.ResetsAt != nil && !now.Before(*w.ResetsAt)
-		if w.UsedSince.IsZero() || (ended && w.UsedSince.Before(*w.ResetsAt)) {
+		if last, ended := s.lastReset(*w, now); w.UsedSince.IsZero() || (ended && w.UsedSince.Before(last)) {
 			w.UsedSince = now
 		}
 	}
 }
 
+const week = 7 * 24 * time.Hour
+
+// repeats reports whether w resets at the same time every week. Claude assigns
+// each account a fixed weekly reset time. Other windows start with the first
+// request after a reset, or their rule is not known.
+func (s Snapshot) repeats(w Window) bool {
+	return s.Provider == "claude" && (w.Kind == Weekly || w.Kind == ModelWeekly)
+}
+
+// lastReset is the latest reset of w at or before now, or false if the reported
+// one is still ahead.
+func (s Snapshot) lastReset(w Window, now time.Time) (time.Time, bool) {
+	if w.ResetsAt == nil || now.Before(*w.ResetsAt) {
+		return time.Time{}, false
+	}
+	at := *w.ResetsAt
+	if s.repeats(w) {
+		at = at.Add(now.Sub(at).Truncate(week))
+	}
+	return at, true
+}
+
 // Settle restates the snapshot at now for an account that is used only through
 // this CPA. Its usage cannot change without a request, so a window stays current
-// until it is used, and a window whose reset time has passed is unused. The next
-// reset time is unknown until the provider reports it.
+// until it is used, and a window whose reset time has passed is unused. Its next
+// reset time is known only if the window repeats; otherwise the provider reports
+// it with the next request.
 func (s Snapshot) Settle(now time.Time) Snapshot {
 	out := s.Clone()
 	for i := range out.Windows {
 		w := &out.Windows[i]
 		w.settled = true
-		if w.ResetsAt == nil || now.Before(w.ResetsAt.Add(resetGrace)) {
+		at, ended := s.lastReset(*w, now.Add(-resetGrace))
+		if !ended {
 			continue
 		}
-		at := *w.ResetsAt
 		w.UsedPercent, w.Rejected, w.ResetsAt = 0, false, nil
+		if s.repeats(*w) {
+			next := at.Add(week)
+			w.ResetsAt = &next
+		}
 		w.Source, w.ObservedAt = SourceReset, at
 		if w.UsedSince.Before(at) {
 			w.UsedSince = time.Time{}

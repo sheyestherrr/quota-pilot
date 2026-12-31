@@ -28,7 +28,12 @@ Consequences:
   provider reported, so turning the setting off restores the old behaviour.
 - A wrong assumption costs one failed attempt: the 429's headers replace the data.
 - Early resets and plan changes on an exhausted account need a manual refresh.
-- The next reset time is unknown until the first request after a reset.
+- Claude's weekly limits reset [at a fixed time each week](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work),
+  so their next reset is computed. Without it, an idle account would rank last although
+  its quota may expire first (added in 2.1.3).
+- For other windows, the next reset time is unknown until the first request after a
+  reset. Claude's five-hour window starts with that request. The rule for Codex has
+  not been confirmed.
 - CPA still refreshes the tokens of idle accounts. Plugins do not control that.
 
 Rejected: polling idle accounts at a low rate as a safety net. It keeps the pattern

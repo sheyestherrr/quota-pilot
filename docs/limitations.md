@@ -31,7 +31,8 @@ Known limits of quota-pilot 2.1.2, grouped by cause. Each item says what happens
 - **`exclusive_accounts` trusts reset times and this CPA's traffic** (ADR 0009). While it is on:
   - Usage outside this CPA is not seen until the account's next request here.
   - An early reset or a plan change is not noticed on an exhausted account, because it gets no traffic. Refresh it in the dashboard.
-  - After a weekly reset, the next reset time is unknown until the account's next request. `reset_first` ranks such an account last.
+  - Claude's weekly limits are expected to reset at the same time every week. If the provider moves an account's reset time, the next request's headers correct it.
+  - After a Codex weekly or monthly reset, the next reset time is unknown until the account's next request. `reset_first` and `balanced` rank such an account last.
   - If a window did not reset on time, the next request gets a 429. Its headers correct the data, and CPA retries on another account.
   - A model limit that the quota endpoint did not list at the last poll stays unknown until a manual refresh or a 429.
 - **Refreshes in CPA's or CPAMP's own panel do not reach the plugin.** Those panels query the provider through CPA's `api-call` endpoint, which plugins cannot observe. Use the refresh buttons in the plugin's dashboard.

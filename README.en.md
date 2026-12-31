@@ -220,6 +220,7 @@ max_age: 24h
 ```
 
 - Quota comes from response headers. One minute after its reset time, a window counts as unused.
+- Claude's weekly limits reset at a fixed time each week, so the plugin computes their next reset. Claude's five-hour window and all Codex windows get a new reset time with the next request.
 - The plugin still polls:
   - a new account, or a credential that now belongs to another upstream account;
   - when a used window is missing from response headers, such as the separate Sonnet and Opus limits, at most once per `poll_interval`;

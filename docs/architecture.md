@@ -177,10 +177,11 @@ seconds before and after each reset, bounded passive skip, and a
 rate-limited manual refresh.
 
 With `exclusive_accounts`, `Snapshot.Settle` restates the stored snapshot whenever
-it is read: ended windows count as unused, and windows stay current until a
-request uses them without reporting them (`Window.UsedSince`). The stored snapshot
-is not changed, so the setting can be turned off at any time. `neededPoll`
-replaces regular polls, reset probes, and passive skip.
+it is read: ended windows count as unused, Claude's weekly windows get their next
+weekly reset time, and windows stay current until a request uses them without
+reporting them (`Window.UsedSince`). The stored snapshot is not changed, so the
+setting can be turned off at any time. `neededPoll` replaces regular polls, reset
+probes, and passive skip.
 
 ## ID mapping
 

@@ -61,8 +61,16 @@ func TestExclusiveIdleAccountIsPolledOnce(t *testing.T) {
 		t.Fatalf("idle account view: %+v", acc)
 	}
 	for _, w := range acc.Windows {
-		if w.Used != 0 || w.ResetsAt != nil || w.Stale || w.Passed || w.Source != string(quota.SourceReset) {
+		if w.Used != 0 || w.Stale || w.Passed || w.Source != string(quota.SourceReset) {
 			t.Fatalf("window not restated after its reset: %+v", w)
+		}
+		// Weekly windows reset at the same time every week: 50 h after t0, plus two weeks.
+		if w.Kind == string(quota.FiveHour) {
+			if w.ResetsAt != nil {
+				t.Fatalf("a five-hour window starts with a request: %+v", w)
+			}
+		} else if want := t0.Add(50*time.Hour + 14*24*time.Hour); w.ResetsAt == nil || !w.ResetsAt.Equal(want) {
+			t.Fatalf("next weekly reset %v, want %s", w.ResetsAt, want)
 		}
 	}
 
@@ -154,6 +162,54 @@ func TestExclusiveUseAfterResetNeedsPoll(t *testing.T) {
 	h.wantDue(0, "the reset cleared the unreported use")
 	h.observe("claude", "claude-sonnet-5", "A", nil, 200, h.claudeHeaders(0.1, 0.1))
 	h.wantDue(1, "used again after the reset")
+}
+
+func TestExclusiveUnreportedUseInLaterWeek(t *testing.T) {
+	h := newHarness(t, exclusive)
+	h.roster("claude", "A")
+	h.poll("A", weekly(10, 30*24*time.Hour), sonnetWeekly(80, 24*time.Hour))
+	for range 2 { // unreported uses on days 7 and 14; Sonnet resets on days 1, 8, and 15
+		h.advance(7 * 24 * time.Hour)
+		h.observe("claude", "claude-sonnet-5", "A", nil, 200, h.claudeHeaders(0.1, 0.1))
+	}
+	h.wantDue(1, "used in the current week")
+	h.advance(12 * time.Hour)
+	h.wantDue(1, "same week")
+	h.advance(24 * time.Hour)
+	h.wantDue(0, "unused since the last weekly reset")
+}
+
+func TestExclusiveRankingAfterWeeklyReset(t *testing.T) {
+	for provider, want := range map[string]string{"claude": "A", "codex": "B"} {
+		t.Run(provider, func(t *testing.T) {
+			h := newHarness(t, exclusive, func(c *config.Config) { c.Strategy = config.StrategyBalanced })
+			h.roster(provider, "A", "B")
+			h.poll("A", weekly(80, 3*time.Hour))
+			h.advance(3*time.Hour + 48*time.Hour)
+			h.poll("B", weekly(50, 6*24*time.Hour))
+			// A idles for two days after its reset. Claude resets it again in five
+			// days, before B. For Codex the next reset is unknown, so A ranks last.
+			d := h.pick(provider, "m", nil, "A", "B")
+			expect(t, d, OutcomeNoSession, want)
+			if len(d.Ranked) != 2 {
+				t.Fatalf("both accounts must be ranked: %+v", d.Ranked)
+			}
+			h.wantDue(0, "idle")
+		})
+	}
+}
+
+func TestExclusiveHeadersReplaceComputedReset(t *testing.T) {
+	h := newHarness(t, exclusive)
+	h.roster("claude", "A")
+	h.poll("A", weekly(80, time.Hour))
+	h.advance(24 * time.Hour)
+	h.observe("claude", "m", "A", nil, 200, h.claudeHeaders(0.1, 0.2))
+	for _, w := range h.r.Accounts()[0].Windows {
+		if w.Kind == string(quota.Weekly) && (w.Source != string(quota.SourcePassive) || w.Used != 20 || !w.ResetsAt.Equal(h.now.Add(7*24*time.Hour))) {
+			t.Fatalf("headers must win: %+v", w)
+		}
+	}
 }
 
 func TestExclusiveManualRefreshAndFailures(t *testing.T) {
