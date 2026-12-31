@@ -153,8 +153,9 @@ kept):
 | `mode` | `shadow` | `shadow`, `active` |
 | `strategy` | `reset_first` | `reset_first`, `quota_pressure`, `balanced`, `manual_priority` |
 | `manual_priority_base` | `reset_first` | `reset_first`, `quota_pressure`, `balanced` |
-| `poll_interval` | `5m` | 1m–1h |
-| `max_age` | `10m` | poll_interval–1h |
+| `exclusive_accounts` | `false` | bool |
+| `poll_interval` | `5m` | 1m–24h |
+| `max_age` | `10m` | poll_interval–168h |
 | `request_timeout` | `10s` | 1s–30s |
 | `passive_skip` | `1m` | 0s–1h; 0 disables regular-poll skipping |
 | `passive_skip_max` | `30m` | 1m–24h; maximum successful-poll age for skipping |
@@ -230,6 +231,8 @@ the plugin reports the new config generation.
   can be installed next to the plugin it was forked from. See README.md.
 - ID mapping (`id_mapping`) was added after this spec. See ADR 0008 and
   `docs/architecture.md`.
+- `exclusive_accounts` was added after this spec. It replaces user stories 22 and 23
+  and the polling rules below while it is on. See ADR 0009.
 - Quota endpoints are undocumented; parsers are tolerant of unknown fields and
   fail closed (unknown) on missing required windows.
 

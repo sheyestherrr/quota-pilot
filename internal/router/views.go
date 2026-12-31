@@ -53,6 +53,7 @@ type AccountView struct {
 	LastRefreshAt *time.Time   `json:"last_refresh_at,omitempty"`
 	LastObserved  *time.Time   `json:"last_observed_at,omitempty"`
 	NextPollAt    *time.Time   `json:"next_poll_at,omitempty"`
+	PollNotNeeded bool         `json:"poll_not_needed,omitempty"`
 	Windows       []WindowView `json:"windows"`
 	QuotaState    string       `json:"quota_state"`
 	QuotaReason   string       `json:"quota_reason"`
@@ -252,8 +253,12 @@ func (r *Router) Accounts() []AccountView {
 		v.LastObserved = tp(a.Snapshot.LastObserved())
 		if a.Present && !a.Disabled && !a.RuntimeOnly && !a.CustomURL {
 			v.NextPollAt = tp(a.NextPoll)
+			if r.cfg.ExclusiveAccounts {
+				at, needed := r.neededPoll(a, now)
+				v.NextPollAt, v.PollNotNeeded = tp(at), !needed
+			}
 		}
-		for _, w := range a.Snapshot.Windows {
+		for _, w := range r.quotaAt(a, now).Windows {
 			v.Windows = append(v.Windows, windowView(w, now, r.cfg.MaxAge))
 		}
 		model := r.lastModel[a.Provider]
@@ -305,7 +310,7 @@ func windowView(w quota.Window, now time.Time, maxAge time.Duration) WindowView 
 	v := WindowView{
 		Key: w.Key(), Kind: string(w.Kind), Family: w.Family, Label: windowLabel(w),
 		Used: w.UsedPercent, Remaining: w.RemainingPercent(), Rejected: w.Rejected,
-		Source: string(w.Source), ObservedAt: w.ObservedAt, Stale: now.Sub(w.ObservedAt) >= maxAge,
+		Source: string(w.Source), ObservedAt: w.ObservedAt, Stale: w.Stale(now, maxAge),
 	}
 	if w.ResetsAt != nil {
 		t := *w.ResetsAt

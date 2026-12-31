@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **New setting `exclusive_accounts` for accounts used only through this CPA.** It is off by default. When on:
+  - Idle accounts are not polled, and their quota does not become stale.
+  - A window counts as unused one minute after its reset time, without a poll to confirm it.
+  - Quota comes from response headers. An account is polled only if it is new, its credential must be verified, or a used window is missing from the headers, and on manual refresh.
+
+### Changed
+
+- `poll_interval` can be up to 24 h and `max_age` up to 168 h. Both were limited to 1 h.
+
 ## 2.1.1 (2026-12-24)
 
 ### Changed

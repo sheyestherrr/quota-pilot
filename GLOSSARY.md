@@ -22,7 +22,9 @@
 
 **Quota window** — one provider limit with its own semantics: five-hour, weekly, monthly, or model-weekly (for a model family).
 
-**Snapshot** — the latest windows for an account, with source (poll or passive) and observation time.
+**Snapshot** — the latest windows for an account, with source (poll, passive, or reset) and observation time.
+
+**Exclusive accounts** — accounts used only through this CPA, declared with `exclusive_accounts`. Their snapshot is *settled* when read: ended windows count as unused, and data stays current until a request uses a window without reporting it.
 
 **Availability** — the classification of an account for a model: `ready`, `exhausted`, `reset_pending`, `stale`, `unknown`. In code: `quota.State`; in the API: `quota_state`.
 

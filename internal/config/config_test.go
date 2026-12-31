@@ -26,7 +26,7 @@ func TestLegacyConfigLoadsUnchanged(t *testing.T) {
 
 func TestValidation(t *testing.T) {
 	for _, raw := range []string{
-		"mode: on", "poll_interval: 30s", "poll_interval: 2h", "max_age: 1m\npoll_interval: 5m",
+		"mode: on", "poll_interval: 30s", "poll_interval: 25h", "max_age: 1m\npoll_interval: 5m", "max_age: 169h", "exclusive_accounts: maybe",
 		"request_timeout: 0s", "strategy: random", "affinity_ttl: 1m", "affinity_scope: global",
 		"rebind_policy: always", "pressure_min_hours: 0", "balanced_five_hour_soft_limit: 20",
 		"affinity_max_sessions: 5", "activity_retention: 1", "history_retention: 10m", "state_dir: ''",
@@ -86,6 +86,19 @@ func TestSchemaCoversEveryScalarSetting(t *testing.T) {
 		if !names[key] {
 			t.Fatalf("setting %s missing from schema", key)
 		}
+	}
+}
+
+func TestExclusiveAccountsSettings(t *testing.T) {
+	if Default().ExclusiveAccounts {
+		t.Fatal("exclusive_accounts must be opt-in")
+	}
+	cfg, err := Decode([]byte("exclusive_accounts: true\npoll_interval: 24h\nmax_age: 168h"))
+	if err != nil || !cfg.ExclusiveAccounts || cfg.PollInterval != 24*time.Hour || cfg.MaxAge != 168*time.Hour {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+	if cfg.Public()["exclusive_accounts"] != true {
+		t.Fatal("setting missing from the public configuration")
 	}
 }
 

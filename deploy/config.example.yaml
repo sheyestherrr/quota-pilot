@@ -19,6 +19,7 @@ plugins:
       priority: 10
       mode: shadow             # switch to active after reviewing proposed routing
       strategy: reset_first
+      exclusive_accounts: false # true: the accounts are used only through this CPA, so idle ones are not polled
       passive_skip: 1m
       passive_skip_max: 30m
       affinity_enabled: true

@@ -95,7 +95,7 @@ describe("Chinese formatting", () => {
   });
 
   it("localizes validation messages", () => {
-    expect(fieldError("must be between poll_interval and 1h")).toBe("必须在 poll_interval 到 1h 之间");
+    expect(fieldError("must be between poll_interval and 168h")).toBe("必须在 poll_interval 到 168h 之间");
     expect(fieldError("must be one of shadow, active")).toBe("必须为以下值之一：shadow, active");
     expect(fieldError("priority for an account must be between -1000 and 1000")).toBe("账号优先级必须在 -1000 到 1000 之间");
   });

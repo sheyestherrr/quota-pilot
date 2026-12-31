@@ -82,7 +82,7 @@ export function AccountDrawer({ a, now, onClose, onChanged }: { a: Account; now:
                 <div className="faint" style={{ fontSize: 11.5 }}>
                   {t("{percent} used", { percent: pct(w.used_percent) })} · {w.resets_at ? absolute(w.resets_at) : t("no reset reported")}
                   <br />
-                  {w.source === "passive" ? t("From live response headers {time}", { time: relative(w.observed_at, now) }) : t("From quota endpoint {time}", { time: relative(w.observed_at, now) })}
+                  {w.source === "passive" ? t("From live response headers {time}", { time: relative(w.observed_at, now) }) : w.source === "reset" ? t("Computed from the reset time {time}", { time: relative(w.observed_at, now) }) : t("From quota endpoint {time}", { time: relative(w.observed_at, now) })}
                   {w.stale && <span style={{ color: "var(--warning-text)" }}> · {t("stale")}</span>}
                 </div>
                 <BurnLine e={a.burn?.[w.key]} w={w} now={now} />
@@ -133,7 +133,7 @@ export function AccountDrawer({ a, now, onClose, onChanged }: { a: Account; now:
           <dt>{t("Last live observation")}</dt>
           <dd>{relative(a.last_observed_at, now)}</dd>
           <dt>{t("Next poll")}</dt>
-          <dd>{a.next_poll_at ? until(a.next_poll_at, now) : t("not polled (custom endpoint, runtime-only, or disabled)")}</dd>
+          <dd>{a.next_poll_at ? until(a.next_poll_at, now) : a.poll_not_needed ? t("not needed (quota comes from response headers)") : t("not polled (custom endpoint, runtime-only, or disabled)")}</dd>
           {a.poll_error && (<><dt>{t("Last poll error")}</dt><dd className="mono">{a.poll_error}</dd></>)}
           <dt>{t("Credential ID")}</dt>
           <dd className="mono">{a.id}</dd>

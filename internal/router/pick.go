@@ -353,7 +353,7 @@ func (r *Router) evaluate(c Candidate, model string, now time.Time) *eval {
 		return block("quota_unknown", false)
 	}
 	h := a.Health
-	e.assessment = quota.Assess(a.Snapshot, model, now, r.cfg.MaxAge)
+	e.assessment = quota.Assess(r.quotaAt(a, now), model, now, r.cfg.MaxAge)
 	if e.assessment.State == quota.Exhausted {
 		return block("exhausted:"+e.assessment.Reason, true)
 	}
@@ -410,7 +410,7 @@ func (r *Router) boundCause(authID string, e *eval, model string, now time.Time)
 		return fmt.Sprintf("auth_failed_%d", a.Health.AuthFailStatus), true
 	}
 	if a.HasSnapshot {
-		if as := quota.Assess(a.Snapshot, model, now, r.cfg.MaxAge); as.State == quota.Exhausted {
+		if as := quota.Assess(r.quotaAt(a, now), model, now, r.cfg.MaxAge); as.State == quota.Exhausted {
 			return "exhausted:" + as.Reason, true
 		}
 	}

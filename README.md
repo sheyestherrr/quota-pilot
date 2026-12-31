@@ -54,10 +54,10 @@ quota-pilot 是 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)（CP
 5. **交还 CPA。** 插件没有可信的选择依据时，请求交还 CPA 自身的路由处理。这类情况包括：尚无有效额度数据、候选账号来自多个服务商、WebSocket 已由 CPA 固定账号。插件的选择不会比 CPA 自身的选择更差。
 
 额度数据的来源：
-- 后台轮询。插件向 `api.anthropic.com/api/oauth/usage` 和 `chatgpt.com/backend-api/wham/usage` 发送只读的 `GET` 请求。轮询按 `poll_interval` 定时执行，在每次额度重置后不久执行，也可以手动触发。
+- 后台轮询。插件向 `api.anthropic.com/api/oauth/usage` 和 `chatgpt.com/backend-api/wham/usage` 发送只读的 `GET` 请求。轮询按 `poll_interval` 定时执行，在每次额度重置前后执行，也可以手动触发。启用 `exclusive_accounts` 后，仅在必要时轮询，见[下文](#exclusive_accounts)。
 - 正常响应中的速率限制响应头（`passive_quota`）。
 
-插件不会通过推理请求测量额度，也不会刷新或写入凭据。重置时间已过不等于额度已重置，插件只以新数据为准。
+插件不会通过推理请求测量额度，也不会刷新或写入凭据。重置时间已过不等于额度已重置，插件只以新数据为准；启用 `exclusive_accounts` 后除外。
 
 完整流程见 [docs/architecture.md](docs/architecture.md)。在“路由记录”页的决策详情中，可以查看每个请求选择某个账号的原因，以及跳过其他账号的原因。
 
@@ -185,10 +185,11 @@ CPA 要求访问插件数据时提供管理密钥。管理面板按以下顺序�
 | `affinity_max_sessions` | `20000` | 100–200000 | 绑定数量上限；超出后淘汰最久未使用的绑定 |
 | `rebind_policy` | `conservative` | `conservative`、`eager`、`never` | 会话更换账号的条件，见下文 |
 | `passive_quota` | `true` | 布尔值 | 在两次轮询之间，从响应头获取额度 |
-| `poll_interval` | `5m` | 1m–1h | 额度刷新间隔 |
+| `exclusive_accounts` | `false` | 布尔值 | 账号仅通过本 CPA 使用；启用后空闲账号不轮询，见下文 |
+| `poll_interval` | `5m` | 1m–24h | 额度刷新间隔 |
 | `passive_skip` | `1m` | 0s–1h | 响应头在该时长内更新过账号时，跳过一次定时轮询；`0` 表示禁用 |
 | `passive_skip_max` | `30m` | 1m–24h | 距上次成功轮询超过该时长时，不再跳过轮询 |
-| `max_age` | `10m` | `poll_interval`–1h | 超过该时长的额度数据视为过期，不用于新会话 |
+| `max_age` | `10m` | `poll_interval`–168h | 超过该时长的额度数据视为过期，不用于新会话 |
 | `request_timeout` | `10s` | 1s–30s | 单次额度请求的超时时间 |
 | `id_mapping` | `false` | 布尔值 | 启用 Claude 会话的 ID 映射，见下文 |
 | `id_mapping_per_account` | `true` | 布尔值 | 同一会话在不同账号上使用不同的 ID；仅用于 `id_mapping` |
@@ -200,6 +201,28 @@ CPA 要求访问插件数据时提供管理密钥。管理面板按以下顺序�
 - `conservative`：仅在确认额度耗尽、凭据被拒绝、账号被移除或停用、账号不再提供该模型时，会话才更换账号。
 - `eager`：除上述情况外，临时故障转移在其他账号上成功后，会话也更换账号。
 - `never`：按请求进行故障转移，但保留绑定，除非账号被移除。
+
+<a id="exclusive_accounts"></a>
+`exclusive_accounts` 适用于仅通过本 CPA 使用的账号。这类账号没有新请求时，额度不会变化，因此无需定时轮询：
+
+```yaml
+exclusive_accounts: true
+passive_quota: true
+poll_interval: 6h
+max_age: 24h
+```
+
+- 额度以响应头为准。到达重置时间 1 分钟后，该窗口视为未使用。
+- 以下情况仍会轮询：
+  - 新账号，或凭据更换为另一个上游账号；
+  - 已使用的额度窗口未包含在响应头中（例如 Sonnet 和 Opus 的单独额度），两次轮询至少间隔 `poll_interval`；
+  - 凭据曾被拒绝，需要验证；
+  - 在管理面板中手动刷新。
+- 轮询失败后逐次延长重试间隔，最长为 `poll_interval`。
+- `max_age` 从首个未计入额度数据的请求开始计时，空闲账号的数据不会过期。
+- `passive_skip` 和 `passive_skip_max` 不起作用。
+- 账号同时在其他位置使用时，请勿启用。
+- 服务商提前重置额度或更改套餐后，在管理面板中手动刷新。在 CPA 或 CPAMP 的面板中刷新时，插件无法获取结果。
 
 `network_retries` 由 CPA 的重试轮次执行，因此 CPA 的 `request-retry` 不能小于该值：
 

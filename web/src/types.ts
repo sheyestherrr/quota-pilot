@@ -13,7 +13,7 @@ export interface QuotaWindow {
   remaining_percent: number;
   resets_at?: string;
   rejected?: boolean;
-  source: "poll" | "passive";
+  source: "poll" | "passive" | "reset";
   observed_at: string;
   stale: boolean;
   reset_passed: boolean;
@@ -61,6 +61,7 @@ export interface Account {
   last_refresh_at?: string;
   last_observed_at?: string;
   next_poll_at?: string;
+  poll_not_needed?: boolean;
   windows: QuotaWindow[] | null;
   quota_state: "ready" | "exhausted" | "reset_pending" | "stale" | "unknown";
   quota_reason: string;

@@ -54,10 +54,10 @@ For every Claude or Codex request CPA offers the plugin its eligible accounts. T
 5. **Delegation.** The request goes back to CPA's own routing when the plugin has nothing trustworthy to choose from: no fresh quota yet, mixed providers, or a WebSocket pinned by CPA. The plugin never makes a worse choice than CPA would.
 
 Quota data comes from:
-- A background poller making read-only `GET` requests to `api.anthropic.com/api/oauth/usage` and `chatgpt.com/backend-api/wham/usage`. It polls every `poll_interval`, shortly after each reset, and on demand.
+- A background poller making read-only `GET` requests to `api.anthropic.com/api/oauth/usage` and `chatgpt.com/backend-api/wham/usage`. It polls every `poll_interval`, around each reset, and on demand. With `exclusive_accounts`, it polls only when needed; see [below](#exclusive_accounts).
 - Rate-limit headers on normal responses (`passive_quota`).
 
-It never sends inference requests to measure quota and never refreshes or writes credentials. A passed reset time is not treated as a reset until fresh data confirms it.
+It never sends inference requests to measure quota and never refreshes or writes credentials. A passed reset time is not treated as a reset until fresh data confirms it, except with `exclusive_accounts`.
 
 [docs/architecture.md](docs/architecture.md) has the full pipeline. The decision explorer on the Activity page shows, for each request, why an account was chosen and why the others were skipped.
 
@@ -192,10 +192,11 @@ All keys go under `plugins.configs.quota-pilot`. `enabled` and `priority` belong
 | `affinity_max_sessions` | `20000` | 100–200000 | binding cap; least recently used are evicted |
 | `rebind_policy` | `conservative` | `conservative`, `eager`, `never` | when a session moves; see below |
 | `passive_quota` | `true` | bool | learn quota from response headers between polls |
-| `poll_interval` | `5m` | 1m–1h | quota refresh interval |
+| `exclusive_accounts` | `false` | bool | the accounts are used only through this CPA; idle accounts are not polled, see below |
+| `poll_interval` | `5m` | 1m–24h | quota refresh interval |
 | `passive_skip` | `1m` | 0s–1h | skip a regular poll when response headers updated the account this recently; `0` disables |
 | `passive_skip_max` | `30m` | 1m–24h | poll anyway once the last successful poll is this old |
-| `max_age` | `10m` | `poll_interval`–1h | quota older than this is stale and not used for new sessions |
+| `max_age` | `10m` | `poll_interval`–168h | quota older than this is stale and not used for new sessions |
 | `request_timeout` | `10s` | 1s–30s | timeout per quota request |
 | `id_mapping` | `false` | bool | map the IDs of Claude conversations; see below |
 | `id_mapping_per_account` | `true` | bool | each account sees its own IDs for the same conversation; only with `id_mapping` |
@@ -207,6 +208,28 @@ All keys go under `plugins.configs.quota-pilot`. `enabled` and `priority` belong
 - `conservative` moves a session only on confirmed exhaustion, a credential rejection, removal, disablement, or the account losing the model.
 - `eager` also moves it after a temporary failover succeeds on another account.
 - `never` fails over per request but keeps the binding unless the account is removed.
+
+<a id="exclusive_accounts"></a>
+`exclusive_accounts` is for accounts used only through this CPA. Their quota does not change without a request, so regular polls are unnecessary:
+
+```yaml
+exclusive_accounts: true
+passive_quota: true
+poll_interval: 6h
+max_age: 24h
+```
+
+- Quota comes from response headers. One minute after its reset time, a window counts as unused.
+- The plugin still polls:
+  - a new account, or a credential that now belongs to another upstream account;
+  - when a used window is missing from response headers, such as the separate Sonnet and Opus limits, at most once per `poll_interval`;
+  - to verify a credential that was rejected;
+  - when you refresh in the dashboard.
+- After a failed poll, the retry delay grows up to `poll_interval`.
+- `max_age` counts from the first request that the quota does not include, so the data of idle accounts does not become stale.
+- `passive_skip` and `passive_skip_max` have no effect.
+- Leave it off if the accounts are also used elsewhere.
+- Refresh in the plugin's dashboard after the provider resets quota early or the plan changes. The plugin does not see refreshes made in CPA's or CPAMP's own panel.
 
 `network_retries` is carried out by CPA's retry rounds, so CPA's `request-retry` must be at least this value:
 

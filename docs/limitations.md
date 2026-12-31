@@ -28,6 +28,13 @@ Known limits of quota-pilot 2.1.1, grouped by cause. Each item says what happens
   - Stale data does not move existing bindings.
   - Stale accounts take no new sessions.
 - **Resets are not assumed.** A window whose reset time has passed stays `reset_pending` until a poll confirms fresh quota. The plugin polls shortly after each reset, so the gap is usually under a minute. During it, a bound session on that account keeps its binding, but the account is not used for new sessions.
+- **`exclusive_accounts` trusts reset times and this CPA's traffic** (ADR 0009). While it is on:
+  - Usage outside this CPA is not seen until the account's next request here.
+  - An early reset or a plan change is not noticed on an exhausted account, because it gets no traffic. Refresh it in the dashboard.
+  - After a weekly reset, the next reset time is unknown until the account's next request. `reset_first` ranks such an account last.
+  - If a window did not reset on time, the next request gets a 429. Its headers correct the data, and CPA retries on another account.
+  - A model limit that the quota endpoint did not list at the last poll stays unknown until a manual refresh or a 429.
+- **Refreshes in CPA's or CPAMP's own panel do not reach the plugin.** Those panels query the provider through CPA's `api-call` endpoint, which plugins cannot observe. Use the refresh buttons in the plugin's dashboard.
 - **Burn-rate estimates** (time to exhaustion) are a least-squares fit over recent quota samples within the current window. They need several samples, so they appear about 15 minutes after start or a reset. They assume the recent pace continues.
 - **Codex windows** are classified by `limit_window_seconds` (5 h, 7 d, 28–31 d); passive headers use the equivalent `Window-Minutes` values. Unfamiliar lengths are skipped with a debug log while recognized windows are retained. Missing lengths default to five-hour for the primary window and weekly for the secondary window. If skipping an unfamiliar long window leaves no recognized long window, the account assesses as unknown for new sessions.
 - **Credentials with `base_url`** are not polled. Passive headers still update them. Account `proxy_url` is supported; malformed settings fail closed with `invalid_proxy_url`. Poll transports are cached per proxy URL and released on shutdown.

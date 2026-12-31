@@ -39,6 +39,11 @@ describe("QuotaMeter", () => {
     expect(screen.getByText("No usage this window")).toBeTruthy();
   });
 
+  it("tells when a window was computed from its reset time", () => {
+    const { container } = render(<QuotaMeter w={makeWindow({ used_percent: 0, remaining_percent: 100, source: "reset" })} label="Weekly" now={NOW} />);
+    expect(container.querySelector(".meter")!.getAttribute("title")).toContain("computed from the reset time 1m ago");
+  });
+
   it("uses the critical tone when the window is rejected, even with capacity left", () => {
     const { container } = render(<QuotaMeter w={makeWindow({ rejected: true, remaining_percent: 50, used_percent: 50 })} label="Weekly" now={NOW} />);
     const el = container.querySelector(".meter");

@@ -74,7 +74,7 @@ export function QuotaMeter({ w, label, now, compact }: { w: QuotaWindow | undefi
   const title = [
     t("{label}: {remaining} remaining ({used} used)", { label, remaining: pct(remaining), used: pct(w.used_percent) }),
     w.resets_at && t("resets {time}", { time: absolute(w.resets_at) }),
-    w.source === "passive" ? t("from live traffic {time}", observed) : t("from quota poll {time}", observed),
+    w.source === "passive" ? t("from live traffic {time}", observed) : w.source === "reset" ? t("computed from the reset time {time}", observed) : t("from quota poll {time}", observed),
     w.stale && t("stale"),
   ].filter(Boolean).join(" · ");
   return (

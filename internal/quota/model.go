@@ -26,7 +26,12 @@ type Source string
 const (
 	SourcePoll    Source = "poll"
 	SourcePassive Source = "passive"
+	// SourceReset marks a window that Settle restated because its reset time passed.
+	SourceReset Source = "reset"
 )
+
+// resetGrace allows for clock differences before Settle treats a window as reset.
+const resetGrace = time.Minute
 
 // Window is one provider limit. UsedPercent is always 0–100 utilization;
 // providers that report fractions or remaining capacity are converted by the
@@ -39,6 +44,11 @@ type Window struct {
 	Rejected    bool       `json:"rejected,omitempty"`
 	Source      Source     `json:"source"`
 	ObservedAt  time.Time  `json:"observed_at"`
+	// UsedSince is the first successful request that this observation does not include.
+	UsedSince time.Time `json:"used_since,omitzero"`
+
+	// settled marks a window from Settle, which is current until it is used again.
+	settled bool
 }
 
 // Key identifies a window within one account's snapshot.
@@ -58,6 +68,18 @@ func (w Window) Account() bool { return w.Kind != ModelWeekly }
 // RemainingPercent is the capacity left in the window, 0–100.
 func (w Window) RemainingPercent() float64 {
 	return math.Max(0, math.Min(100, 100-w.UsedPercent))
+}
+
+// Stale reports whether the window is too old to rank an account by.
+func (w Window) Stale(now time.Time, maxAge time.Duration) bool {
+	at := w.ObservedAt
+	if w.settled {
+		if w.UsedSince.IsZero() {
+			return false
+		}
+		at = w.UsedSince
+	}
+	return at.IsZero() || now.Before(at.Add(-time.Minute)) || now.Sub(at) >= maxAge
 }
 
 // Full reports whether the provider says the window has no capacity left.
@@ -136,6 +158,55 @@ func (s *Snapshot) MergeObserved(ws []Window) bool {
 	}
 	s.sort()
 	return changed
+}
+
+// NoteUse records a successful request for model. Windows that its response
+// headers did not update no longer include all usage.
+func (s *Snapshot) NoteUse(model string, now time.Time) {
+	for i := range s.Windows {
+		w := &s.Windows[i]
+		if !Relevant(*w, model) || !w.ObservedAt.Before(now) {
+			continue
+		}
+		ended := w.ResetsAt != nil && !now.Before(*w.ResetsAt)
+		if w.UsedSince.IsZero() || (ended && w.UsedSince.Before(*w.ResetsAt)) {
+			w.UsedSince = now
+		}
+	}
+}
+
+// Settle restates the snapshot at now for an account that is used only through
+// this CPA. Its usage cannot change without a request, so a window stays current
+// until it is used, and a window whose reset time has passed is unused. The next
+// reset time is unknown until the provider reports it.
+func (s Snapshot) Settle(now time.Time) Snapshot {
+	out := s.Clone()
+	for i := range out.Windows {
+		w := &out.Windows[i]
+		w.settled = true
+		if w.ResetsAt == nil || now.Before(w.ResetsAt.Add(resetGrace)) {
+			continue
+		}
+		at := *w.ResetsAt
+		w.UsedPercent, w.Rejected, w.ResetsAt = 0, false, nil
+		w.Source, w.ObservedAt = SourceReset, at
+		if w.UsedSince.Before(at) {
+			w.UsedSince = time.Time{}
+		}
+	}
+	return out
+}
+
+// Outdated reports whether a settled snapshot has a window that only a poll can
+// update: it was used without being reported in response headers, or it is full
+// without a reset time.
+func (s Snapshot) Outdated() bool {
+	for _, w := range s.Windows {
+		if !w.UsedSince.IsZero() || (w.Full() && w.ResetsAt == nil) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Snapshot) sort() {
@@ -247,7 +318,7 @@ func Assess(s Snapshot, model string, now time.Time, maxAge time.Duration) Asses
 		}
 	}
 	for _, w := range relevant {
-		if w.ObservedAt.IsZero() || now.Before(w.ObservedAt.Add(-time.Minute)) || now.Sub(w.ObservedAt) >= maxAge {
+		if w.Stale(now, maxAge) {
 			a.State, a.Reason = Stale, w.Key()+"_stale"
 			return a
 		}

@@ -41,6 +41,7 @@ type Config struct {
 	Mode                      string            `yaml:"mode" json:"mode"`
 	Strategy                  string            `yaml:"strategy" json:"strategy"`
 	ManualPriorityBase        string            `yaml:"manual_priority_base" json:"manual_priority_base"`
+	ExclusiveAccounts         bool              `yaml:"exclusive_accounts" json:"exclusive_accounts"`
 	PollInterval              time.Duration     `yaml:"poll_interval" json:"-"`
 	PassiveSkip               time.Duration     `yaml:"passive_skip" json:"-"`
 	PassiveSkipMax            time.Duration     `yaml:"passive_skip_max" json:"-"`
@@ -185,8 +186,8 @@ func (c Config) Validate() Errors {
 	oneOf("manual_priority_base", c.ManualPriorityBase, StrategyResetFirst, StrategyQuotaPressure, StrategyBalanced)
 	oneOf("affinity_scope", c.AffinityScope, ScopeModel, ScopeProvider)
 	oneOf("rebind_policy", c.RebindPolicy, RebindConservative, RebindEager, RebindNever)
-	if c.PollInterval < time.Minute || c.PollInterval > time.Hour {
-		add("poll_interval", "must be between 1m and 1h")
+	if c.PollInterval < time.Minute || c.PollInterval > 24*time.Hour {
+		add("poll_interval", "must be between 1m and 24h")
 	}
 	if c.PassiveSkip < 0 || c.PassiveSkip > time.Hour {
 		add("passive_skip", "must be between 0s and 1h")
@@ -194,8 +195,8 @@ func (c Config) Validate() Errors {
 	if c.PassiveSkipMax < time.Minute || c.PassiveSkipMax > 24*time.Hour {
 		add("passive_skip_max", "must be between 1m and 24h")
 	}
-	if c.MaxAge < c.PollInterval || c.MaxAge > time.Hour {
-		add("max_age", "must be between poll_interval and 1h")
+	if c.MaxAge < c.PollInterval || c.MaxAge > 7*24*time.Hour {
+		add("max_age", "must be between poll_interval and 168h")
 	}
 	if c.RequestTimeout < time.Second || c.RequestTimeout > 30*time.Second {
 		add("request_timeout", "must be between 1s and 30s")
@@ -288,6 +289,7 @@ func (c Config) yamlMap() map[string]any {
 		"mode":                          c.Mode,
 		"strategy":                      c.Strategy,
 		"manual_priority_base":          c.ManualPriorityBase,
+		"exclusive_accounts":            c.ExclusiveAccounts,
 		"poll_interval":                 c.PollInterval.String(),
 		"passive_skip":                  c.PassiveSkip.String(),
 		"passive_skip_max":              c.PassiveSkipMax.String(),
@@ -349,10 +351,11 @@ func Schema() []Field {
 		{"pressure_min_hours", "number", nil, "0.1", "24", d.PressureMinHours, "Policies", "Smallest hours-to-reset divisor in the quota-pressure score.", "Affects quota_pressure ranking.", false},
 		{"balanced_five_hour_soft_limit", "number", nil, "50", "100", d.BalancedFiveHourSoftLimit, "Policies", "Five-hour utilization above which balanced ranks an account last.", "Affects balanced ranking.", false},
 		{"new_session_min_remaining", "number", nil, "0", "50", d.NewSessionMinRemaining, "Policies", "New sessions skip accounts with less long-window capacity left than this percentage, so a thread does not start on an account that is about to run out. Bound sessions keep using the remainder.", "Affects new sessions and failovers only.", false},
-		{"poll_interval", "duration", nil, "1m", "1h", d.PollInterval.String(), "Quota", "How often each account's quota is read.", "Takes effect at each account's next poll.", false},
+		{"exclusive_accounts", "boolean", nil, "", "", d.ExclusiveAccounts, "Quota", "The accounts are used only through this CPA, so their quota changes only with its requests. Quota comes from response headers, windows count as unused once their reset time passes, and idle accounts are not polled.", "Leave off if the accounts are also used elsewhere. When on, passive_skip and passive_skip_max have no effect.", false},
+		{"poll_interval", "duration", nil, "1m", "24h", d.PollInterval.String(), "Quota", "How often each account's quota is read. With exclusive_accounts, the shortest time between polls of an account whose used windows are missing from response headers.", "Takes effect at each account's next poll.", false},
 		{"passive_skip", "duration", nil, "0s", "1h", d.PassiveSkip.String(), "Quota", "Skip regular polls after recent passive quota observations; zero disables.", "Probes and manual refreshes still run.", false},
 		{"passive_skip_max", "duration", nil, "1m", "24h", d.PassiveSkipMax.String(), "Quota", "Maximum age of a successful poll before passive skip stops.", "Keeps windows without passive headers fresh.", false},
-		{"max_age", "duration", nil, "poll_interval", "1h", d.MaxAge.String(), "Quota", "Quota older than this is stale and not used to rank new sessions.", "Stale accounts stop receiving new sessions until refreshed.", false},
+		{"max_age", "duration", nil, "poll_interval", "168h", d.MaxAge.String(), "Quota", "Quota older than this is stale and not used to rank new sessions. With exclusive_accounts, the age counts from the first request that the quota does not include.", "Stale accounts stop receiving new sessions until refreshed.", false},
 		{"request_timeout", "duration", nil, "1s", "30s", d.RequestTimeout.String(), "Quota", "Timeout for one quota request.", "Next poll.", false},
 		{"passive_quota", "boolean", nil, "", "", d.PassiveQuota, "Quota", "Update quota from rate-limit headers on real responses.", "Next response.", false},
 		{"id_mapping", "boolean", nil, "", "", d.IDMapping, "ID mapping", "Clients and upstreams see different IDs of the same form for tools, messages, containers, sessions, subagents, devices, accounts, prompts, and requests. Response headers that identify the request or the account are removed. Applies to Claude conversations; Codex is unaffected.", "Running conversations may fail after a change. Start new ones.", false},

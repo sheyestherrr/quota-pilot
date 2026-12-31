@@ -164,7 +164,8 @@ percent. Remaining = 100 − used is computed in one place.
 Evidence rules:
 
 - A window past its reset time is `reset_pending` until fresh data arrives; the
-  plugin schedules a poll shortly after each reset. It never assumes a reset.
+  plugin schedules a poll shortly after each reset. It assumes a reset only with
+  `exclusive_accounts` (ADR 0009).
 - Snapshots older than `max_age` are `stale`.
 - Passive observations update windows only when the header set is complete.
 - A 429 that the provider headers attribute to a window marks it exhausted
@@ -174,6 +175,12 @@ Polling uses read-only `GET` usage endpoints, never inference, with per-account
 exponential error backoff and jitter, clock-aligned regular polls, probes 30
 seconds before and after each reset, bounded passive skip, and a
 rate-limited manual refresh.
+
+With `exclusive_accounts`, `Snapshot.Settle` restates the stored snapshot whenever
+it is read: ended windows count as unused, and windows stay current until a
+request uses them without reporting them (`Window.UsedSince`). The stored snapshot
+is not changed, so the setting can be turned off at any time. `neededPoll`
+replaces regular polls, reset probes, and passive skip.
 
 ## ID mapping
 

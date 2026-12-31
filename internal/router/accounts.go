@@ -171,6 +171,37 @@ func (r *Router) RosterFailed(code string) {
 	r.mu.Unlock()
 }
 
+// pollable reports whether the account's quota can be read from the provider.
+func (a *account) pollable() bool {
+	return a.Present && !a.Disabled && !a.RuntimeOnly && !a.CustomURL && a.AuthIndex != ""
+}
+
+// quotaAt is the account's quota at now.
+func (r *Router) quotaAt(a *account, now time.Time) quota.Snapshot {
+	if r.cfg.ExclusiveAccounts {
+		return a.Snapshot.Settle(now)
+	}
+	return a.Snapshot
+}
+
+// neededPoll is when to read an account's quota with exclusive_accounts. It
+// reports false while response headers and reset times tell everything a poll could.
+func (r *Router) neededPoll(a *account, now time.Time) (time.Time, bool) {
+	h := a.Health
+	switch {
+	case a.ManualPoll, a.Snapshot.PolledAt.IsZero(), h.PollAuthRejected,
+		!h.AuthFailedAt.IsZero() && h.AuthFailStamp != a.Stamp:
+		return a.NextPoll, true
+	case a.Snapshot.Settle(now).Outdated():
+		at := a.Snapshot.PolledAt.Add(r.cfg.PollInterval)
+		if a.PollFailures > 0 && a.NextPoll.After(at) {
+			at = a.NextPoll
+		}
+		return at, true
+	}
+	return time.Time{}, false
+}
+
 // DuePolls returns accounts whose quota should be read now.
 func (r *Router) DuePolls() []PollTask {
 	r.mu.Lock()
@@ -178,7 +209,13 @@ func (r *Router) DuePolls() []PollTask {
 	now := r.now()
 	var out []PollTask
 	for _, a := range r.accounts {
-		if !a.Present || a.Disabled || a.RuntimeOnly || a.CustomURL || a.AuthIndex == "" {
+		if !a.pollable() {
+			continue
+		}
+		if r.cfg.ExclusiveAccounts {
+			if at, needed := r.neededPoll(a, now); needed && !now.Before(at) {
+				out = append(out, PollTask{AuthID: a.ID, AuthIndex: a.AuthIndex, Provider: a.Provider})
+			}
 			continue
 		}
 		probe := r.probeAt(a, now)
@@ -203,12 +240,18 @@ func (r *Router) NextPollAt() time.Time {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var next time.Time
+	now := r.now()
 	for _, a := range r.accounts {
-		if !a.Present || a.Disabled || a.RuntimeOnly || a.CustomURL || a.AuthIndex == "" {
+		if !a.pollable() {
 			continue
 		}
 		at := a.NextPoll
-		if probe := r.probeAt(a, r.now()); !probe.IsZero() && probe.Before(at) {
+		if r.cfg.ExclusiveAccounts {
+			var needed bool
+			if at, needed = r.neededPoll(a, now); !needed {
+				continue
+			}
+		} else if probe := r.probeAt(a, now); !probe.IsZero() && probe.Before(at) {
 			at = probe
 		}
 		if next.IsZero() || at.Before(next) {
@@ -235,7 +278,10 @@ func (r *Router) ApplyPoll(authID string, snap quota.Snapshot, plan string, err 
 		a.PollFailures++
 		a.PollError = "quota_refresh_failed"
 		var retryAfter time.Duration
-		delay := pollBackoffBase << min(a.PollFailures-1, 5)
+		delay, limit := pollBackoffBase<<min(a.PollFailures-1, 11), pollBackoffMax
+		if r.cfg.ExclusiveAccounts {
+			limit = max(limit, r.cfg.PollInterval)
+		}
 		if qerr, ok := quota.IsError(err); ok {
 			a.PollError = qerr.Code
 			retryAfter = qerr.RetryAfter
@@ -243,7 +289,7 @@ func (r *Router) ApplyPoll(authID string, snap quota.Snapshot, plan string, err 
 				a.Health.PollAuthRejected = true
 			}
 		}
-		a.NextPoll = now.Add(max(r.jittered(min(delay, pollBackoffMax)), retryAfter))
+		a.NextPoll = now.Add(max(r.jittered(min(delay, limit)), retryAfter))
 		return
 	}
 	if a.Snapshot.Identity != "" && snap.Identity != "" && a.Snapshot.Identity != snap.Identity {
@@ -385,6 +431,7 @@ func (r *Router) Observe(o Outcome) {
 	h := &a.Health
 	if !o.Failed && (o.Status == 0 || o.Status < 400) {
 		h.LastSuccessAt = now
+		a.Snapshot.NoteUse(o.Model, now)
 		h.TransientCount = 0
 		h.CircuitLevel = 0
 		h.CircuitUntil = time.Time{}
