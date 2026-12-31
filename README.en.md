@@ -196,7 +196,7 @@ All keys go under `plugins.configs.quota-pilot`. `enabled` and `priority` belong
 | `poll_interval` | `5m` | 1m–24h | quota refresh interval |
 | `passive_skip` | `1m` | 0s–1h | skip a regular poll when response headers updated the account this recently; `0` disables |
 | `passive_skip_max` | `30m` | 1m–24h | poll anyway once the last successful poll is this old |
-| `max_age` | `10m` | `poll_interval`–168h | quota older than this is stale and not used for new sessions |
+| `max_age` | `10m` | `poll_interval`–168h | how long quota data stays valid; an account with stale data usually gets no new sessions until the data is updated |
 | `request_timeout` | `10s` | 1s–30s | timeout per quota request |
 | `id_mapping` | `false` | bool | map the IDs of Claude conversations; see below |
 | `id_mapping_per_account` | `true` | bool | each account sees its own IDs for the same conversation; only with `id_mapping` |
@@ -227,7 +227,7 @@ max_age: 24h
   - to verify a credential that was rejected;
   - when you refresh in the dashboard.
 - After a failed poll, the retry delay grows up to `poll_interval`.
-- `max_age` counts from the first request that the quota does not include, so the data of idle accounts does not become stale.
+- The data of idle accounts does not become stale. It does only if quota was used and the data could not be updated within `max_age`.
 - `passive_skip` and `passive_skip_max` have no effect.
 - Leave it off if the accounts are also used elsewhere.
 - Refresh in the plugin's dashboard after the provider resets quota early or the plan changes. The plugin does not see refreshes made in CPA's or CPAMP's own panel.

@@ -5,6 +5,7 @@
 ### Changed
 
 - With `exclusive_accounts`, the next reset of Claude's weekly limits is computed after a reset, because they reset at a fixed time each week. Before, it was unknown until the account's next request, and `reset_first` and `balanced` ranked the account last although its quota could expire first.
+- The description of `max_age` states when data becomes stale and how it recovers.
 
 ## 2.1.2 (2026-12-31)
 
